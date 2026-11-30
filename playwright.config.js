@@ -40,9 +40,19 @@ module.exports = defineConfig({
         timeout: 30000,
         env: {
           PORT: String(PORT),
-          // No ANTHROPIC_API_KEY on purpose - none of the gated specs
+          // No Anthropic key on purpose - none of the gated specs
           // (logic/ui/api-mocked) ever call the real Anthropic route; C4/I1-I3
-          // mock POST /api/recommendation directly instead.
+          // mock POST /api/recommendation directly instead. Set to empty
+          // rather than left out: the server loads .env through dotenv,
+          // which never overrides a variable already present, so the empty
+          // value keeps a developer's local .env key out of test runs
+          // (LP1 section 2: no test ever reaches api.anthropic.com).
+          ANTHROPIC_API_KEY: "",
+          // LP1 Gate 1 (tests/api-security.spec.js): a known admin token and
+          // low rate limits, so the tests can prove the controls trip.
+          ADMIN_RESET_TOKEN: "test-admin-token",
+          RATE_LIMIT_PER_SESSION_PER_HOUR: "3",
+          RATE_LIMIT_PER_IP_PER_HOUR: "6",
         },
       },
 });
