@@ -301,7 +301,14 @@ test.describe("LP1-R14: no internal text reaches a caller", () => {
   });
 });
 
+// The page links Google Fonts. Abort anything that is not 127.0.0.1, so these
+// tests reach nothing else. Call before any other route: later routes win.
+async function blockOutside(page) {
+  await page.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
+}
+
 test("LP1-R15: a recommendation, reasoning and error containing an img onerror payload render as text in the recommendation block, the error message and the audit trail", async ({ page }) => {
+  await blockOutside(page);
   const PAYLOAD = '<img src=x onerror="window.__xss=1">';
   const rec = { recommendation: "Rec " + PAYLOAD, reasoning: "Reasoning " + PAYLOAD, confidence: 80 };
   let fail = false;
@@ -344,6 +351,7 @@ test("LP1-R15: a recommendation, reasoning and error containing an img onerror p
 });
 
 test("LP1-R15: a confidence containing an img onerror payload renders as text in the recommendation block and the audit trail", async ({ page }) => {
+  await blockOutside(page);
   const PAYLOAD = '<img src=x onerror="window.__xss=1">';
   const rec = { recommendation: "Rec.", reasoning: "Reasoning.", confidence: "80 " + PAYLOAD };
   // The review route now refuses such a row, so it is served as one stored earlier.
