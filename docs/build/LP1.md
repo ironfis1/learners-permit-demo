@@ -7,8 +7,9 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 | 1 | 2026-11-30 | Locked by Scott. Gate 1 built, verified and merged (PR #20, b8c7a0e). |
 | 2 | 2026-12-01 | Gate 2 rewritten. Scott removed the learners-permit-mcp connector from his Claude account on 2026-12-01, so the server-generated-text tracking (old changes B and C, tests R9 to R12, faults G8 to G11) is dropped. Five problems the old Gate 2 text had, found by the scratch run (section 6), are fixed. Spec moved from `docs/specs/` to `docs/build/` (standard rule 1). |
 | 3 | 2026-12-01 | Gate 2's timing acceptance revised after Claude Code's report: the pre-existing suite already takes 61.0 seconds on Scott's desktop, measured on Node 26 rather than the pinned Node 20. Timing now runs on Node 20 (rule 9), against a 75-second budget (override O-1, approved by Scott 2026-12-01). Branch protection added to acceptance (rule 20). Rule numbers updated to the standard's current numbering, and the Standard compliance table added (rule 10). No production change differs from revision 2. |
+| 4 | 2026-12-02 | Default-run budget raised to 90 seconds, judged on the median of three runs (override O-1 revised). Revision 3's 75 seconds was set from a Node 26 measurement; on Node 20 the 73 pre-existing tests alone take 68.9 seconds and the full Gate 2 suite took 75.9 to 79.8 seconds. Body-parser failures defined for every status Express raises (413, 415, 400), after Claude Code found unsupported charsets, unsupported encodings and corrupt gzip still returned an HTML page with a stack trace. |
 
-Status: **revision 3, awaiting Scott's lock.** Merging the revision's pull request locks it.
+Status: **revision 4, awaiting Scott's lock.** Merging the revision's pull request locks it.
 
 ## 1. Why
 
@@ -46,7 +47,7 @@ Production changes A to F, each only as described. Every change protects a named
 - Every 502 from `/api/state`, `/api/review`, `/api/reset`, `/api/admin/reset` and `/api/recommendation` carries a fixed message written in the route, never `err.message`. The existing "Server is not configured with an Anthropic API key yet." stays: it is fixed text, and Gate 1's LP1-R3 and LP1-R4 assert it.
 - An upstream failure no longer puts the upstream body into the error. The server log gets the route name and, for an upstream failure, the HTTP status only.
 - The four `/mcp` tools return a fixed error message, never `err.message`.
-- One app-level error handler answers body-parser failures with fixed JSON: 413 `{"error":"Request body too large."}` and 400 `{"error":"Malformed JSON."}`. Without it, Express answers these with an HTML page that includes a stack trace whenever `NODE_ENV` is not `production`.
+- One app-level error handler answers every body-parser failure with fixed JSON, keeping the status Express raises: 413 `{"error":"Request body too large."}` for a body over the limit; 415 `{"error":"Unsupported request body."}` for an unsupported charset or content encoding; 400 `{"error":"Malformed request body."}` for malformed JSON, a corrupt compressed body, or any other body-parser error. Without it, Express answers these with an HTML page that includes a stack trace whenever `NODE_ENV` is not `production`.
 
 **D. Escape stored text in the page.** Outcome: text from a visitor or the model renders as text, never as markup. `public/index.html` gets one `escapeHtml` helper, used everywhere a recommendation, reasoning, confidence or error string goes into `innerHTML`. Today that is the recommendation block (action, reasoning, confidence badge), the error message after a failed recommendation, and the audit trail detail (reasoning, recommendation, confidence). Scenario data defined in the page itself is not escaped.
 
@@ -67,7 +68,7 @@ The stub is a plain `http` server on 127.0.0.1, port chosen at run time, that re
 | LP1-R7 | With `LP_ANTHROPIC_BASE_URL` unset, the resolved endpoint is the literal `https://api.anthropic.com/v1/messages`. Prove by reading the resolved value, not by a call. |
 | LP1-R8 | Extra fields in the recommendation request body (`context`, `options`, `category` and a planted instruction string) never appear in the request the stub receives. The stub answers 200 and the route returns the canned recommendation. |
 | LP1-R13 | `POST /api/review` gets 400 and writes nothing for: a recommendation over 4,000 characters, reasoning over 4,000, a `confidence` that is a string, below 0, above 100, or not finite. Exactly 4,000 characters and `confidence` 0 and 100 are accepted (201). A body over 16 KB gets 413 with the fixed JSON body. Past its own per-IP limit, set to 3 for this test's server, review gets 429. Reviews from one address do not consume that address's recommendation limit. |
-| LP1-R14 | When the stub answers 401 with a body containing `test-key-not-real`, the 502 body is the fixed message and contains neither the key, `401`, nor any stub text. When `DATABASE_URL` points at a closed port, `/api/state`, `/api/review`, `/api/reset` and `/api/admin/reset` each answer 502 with their fixed message and no Postgres text, and an `/mcp` `get_audit_trail` call returns the fixed error with no Postgres text. A malformed JSON body gets 400 with the fixed JSON body and no stack trace. |
+| LP1-R14 | When the stub answers 401 with a body containing `test-key-not-real`, the 502 body is the fixed message and contains neither the key, `401`, nor any stub text. When `DATABASE_URL` points at a closed port, `/api/state`, `/api/review`, `/api/reset` and `/api/admin/reset` each answer 502 with their fixed message and no Postgres text, and an `/mcp` `get_audit_trail` call returns the fixed error with no Postgres text. A malformed JSON body and a corrupt gzip body each get 400, and an unsupported charset and an unsupported content encoding each get 415, all with the fixed JSON body and no stack trace or HTML. |
 | LP1-R15 | A recommendation and reasoning containing `<img src=x onerror="window.__xss=1">` render as text in the recommendation block, after a failed recommendation's error message, and in the expanded audit trail detail: no `img` element is created in any of the three, and `window.__xss` stays undefined. |
 | LP1-R16 | With `NODE_ENV=production`, starting the server with `SESSION_SECRET` unset, empty, or `dev-secret-change-me` exits non-zero without listening. With any other value it starts and listens. |
 
@@ -99,10 +100,10 @@ Apply each fault alone, run the full suite, revert with `git checkout`. Commit n
 2. The fault check in 4.3, run on Scott's desktop (Windows, Postgres 16 in Docker, as Gate 1 was), results recorded fault by fault in the as-built note.
 3. Run time (standard rule 13, with override O-1 in `docs/decisions.md`):
    - **Runtime and machine (standard rule 9):** the timed run is on Scott's desktop on **Node 20**, the version `package.json`, `.upsun/config.yaml` and CI use. The desktop's own Node is 26, so run the suite through Node 20 without installing it globally: `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`. Record `node -v` from inside that run (for example `npx -y -p node@20 -- node -v`).
-   - **Budget:** the full default run is under **75 seconds** on Node 20 on Scott's desktop (O-1), and the CI job is under 3 minutes.
-   - **Record in the as-built note:** the Node 20 wall time for the full run and for the 73 pre-existing tests alone, the Node 26 wall time for the full run, and the CI job time.
-   - If the Node 20 full run is 75 seconds or more, stop and report it. Do not raise the parallelism or move tests on your own.
-4. **Before merging, Scott sets branch protection on main** (standard rule 20): the CI `test` check required, admins included, merge commits only (squash and rebase merges turned off). Chat Claude confirms the settings through the GitHub API.
+   - **Budget:** run the full default suite three times on Node 20 on Scott's desktop. The median is under **90 seconds** (O-1). The CI job is under 3 minutes.
+   - **Record in the as-built note:** all three Node 20 wall times for the full run and their median, the Node 20 wall time for the 73 pre-existing tests alone, the Node 26 wall time for the full run, and the CI job time. Time the whole command, including `npx` and server start.
+   - If the median is 90 seconds or more, stop and report it. Do not raise the parallelism or move tests on your own.
+4. **Branch protection on main** (standard rule 20): done 2026-12-02. Chat Claude confirmed through the GitHub API: the `test` check required, admins included, merge commits only, linear history off.
 5. A diff review confirms the only production changes are A to F.
 6. **Before merging, Scott confirms `SESSION_SECRET` is set to a real value on the Upsun project** (`upsun variable:get SESSION_SECRET`). Change E makes the app refuse to start without it.
 7. Scott and chat Claude review the fault results before merge.
@@ -121,6 +122,7 @@ Before this revision went to Scott, changes A to E were applied to a scratch cop
 
 - **Machine:** cloud sandbox, Linux, 2 cores, Node 22 (Node 20 was not available there), Postgres 16, Playwright 1.63 using the sandbox's Chromium build 1243 in place of the pinned 1234. The acceptance runs in 4.4 are on Node 20 in CI and on Scott's desktop, not here.
 - **Result:** with A to E applied, all 73 existing tests pass, in 45.8 seconds. The sketched new tests add about 4.5 seconds. Each of the four faults tried was caught.
+- **Revision 4 check of body-parser statuses** (same sandbox, the repo's installed Express and body-parser): an unsupported charset raises 415, an unsupported content encoding 415, a corrupt gzip body 400, malformed JSON 400, and a 17 KB body against the `16kb` limit 413. Change C keeps each of these statuses.
 - **Revision 3 recheck on Node 20** (same sandbox, `npx -y -p node@20`, v20.20.2): the same 73 tests plus the 5 sketched tests pass in 53.5 seconds. The `npx` command in 4.4 item 3 runs as written.
 
 Findings that changed this spec from the old Gate 2 text:
@@ -144,17 +146,17 @@ Checked against `ironfis1/standards/STANDARD.md` at 73f1c62.
 | 5. `docs/decisions.md` with tier, exposure, decisions, overrides | Present; overrides O-1 to O-3. |
 | 6. Tier 1 independent fault check by chat Claude | Does not apply: Tier 2. Recorded as override O-2. Chat Claude still reviews the fault results before merge (4.4 item 7). |
 | 7. Name the outcome, break it more than one way | 4.1 names each change's outcome; 4.3 breaks each outcome two to four ways. |
-| 8. Pinning files found, change set run in a scratch copy | Section 6 (revision 2). Revision 3 changes no production change, so the scratch result stands. |
+| 8. Pinning files found, change set run in a scratch copy | Section 6 (revision 2). Revision 4's body-parser statuses checked in a scratch run against the repo's Express (section 6). |
 | 9. Runtime and machine for each acceptance run | 4.4: CI on `ubuntu-latest` with Node 20; Scott's desktop with Node 20 through `npx`, Postgres 16 in Docker. |
 | 10. Standard compliance table | This section. |
 | 11. Gate accepted by named faults | 4.3, G8 to G22. |
 | 12. Literal values in tests | Section 2. |
-| 13. Default run under 60 seconds, CI under 3 minutes, `timeout-minutes` | CI: change F adds `timeout-minutes: 3`. Default run: 75 seconds on Node 20 by override O-1. |
+| 13. Default run under 60 seconds, CI under 3 minutes, `timeout-minutes` | CI: change F adds `timeout-minutes: 3`. Default run: 90 seconds on Node 20, median of three, by override O-1. |
 | 14. Live services on a schedule, not on every change | No new test calls a live service; every test stays on 127.0.0.1. `live-regression.yml` and `burst-spend-check.yml` are manual. |
 | 15. A flaky test is a defect | No known flaky test. A test that fails then passes on a rerun during the gate is reported in the as-built note. |
 | 16. A fix includes a test that fails before and passes after | Each change A to F has tests (4.2) and named faults (4.3) that fail without it. |
 | 17. Tier requirements | Tier 2: CI exists; Gate 1 and Gate 2 are the security tests on the exposed surface. |
 | 18. A change in exposure is a gate | No exposure increase in this milestone. Removing the connector lowered it; D-001 records that reconnecting reopens the tier. |
 | 19. Adopted or forked code | None in this repo. |
-| 20. Main protected, test check required, merge commits only | 4.4 item 4: Scott sets it before Gate 2 merges. |
+| 20. Main protected, test check required, merge commits only | Set and confirmed 2026-12-02 (4.4 item 4). |
 | 21. Dependency updates grouped monthly | Deferred to a later milestone by override O-3. LP1 relies on no new library default: change B sets the body limit explicitly. |
