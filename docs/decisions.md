@@ -36,7 +36,9 @@ Rule numbers refer to `ironfis1/standards/STANDARD.md` at 73f1c62.
 
 **O-3: Dependency grouping deferred (rule 21).** No Dependabot configuration yet. Reason: outside LP1's scope. To be added in a later milestone.
 
+**O-4: Older browser tests request Google Fonts (rule 13, hermetic default run).** `public/index.html` links fonts.googleapis.com, and the 50 browser tests written before LP1 (`api-mocked`, `logic`, `ui`, `verified-execution`) do not block outside hosts. The 23 Gate 1 tests use Playwright's request client and never fetch the page. The LP1-R15 tests block every host except 127.0.0.1. Checked by chat Claude on 2026-12-02 (cloud sandbox, Linux, Node 22, Postgres 16, Chromium headless shell 1243, against PR #24 at 3dd1472): with the font requests failing, all 50 older tests pass; with a font request that never answers, `page.goto("/")` waits on the stylesheet and times out, so every one of those tests would fail. A network that hangs on fonts.googleapis.com breaks the default run. Fixed in the suite rework: self-host the fonts, or block outside hosts in the Playwright config. (Scott, 2026-12-02.)
+
 ## Open against the standard
 
-- Rule 13: suite rework to bring the default run back toward 60 seconds and retire O-1. A later milestone.
+- Rule 13: suite rework to bring the default run back toward 60 seconds and retire O-1, and to make the browser tests hermetic and retire O-4 (self-host the fonts, or block outside hosts in the Playwright config). A later milestone.
 
