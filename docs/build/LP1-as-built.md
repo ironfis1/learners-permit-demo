@@ -51,7 +51,7 @@ Result: all 7 faults caught by at least one LP1 test.
 
 ### Deviations and choices
 
-1. **Acceptance item 1 is not fully met: the older browser tests request Google Fonts.** `public/index.html` links fonts.googleapis.com (this predates LP1), so every browser test that loads the page tries to reach it. The two LP1-R15 tests block every host except 127.0.0.1. The older browser tests do not, and no change in A to F covers them. Fixing that needs a spec revision.
+1. **The older browser tests request Google Fonts: override O-4 in `docs/decisions.md`.** `public/index.html` links fonts.googleapis.com (this predates LP1), so the 50 older browser tests try to reach it. The two LP1-R15 tests block every host except 127.0.0.1. The older browser tests do not. Spec revision 5 limits acceptance item 1 to the LP1 tests and leaves the older ones to the suite rework, under O-4.
 2. **Extra test.** A second LP1-R15 test covers the confidence badge and the audit trail's confidence, which change D lists and the R15 row does not. It serves the row through a mocked `/api/state`, since the review route now refuses a string confidence.
 3. **Extra cases.** LP1-R14 calls all four `/mcp` tools. LP1-R7 also sets `ANTHROPIC_BASE_URL` and checks it is ignored, and checks that `LP_ANTHROPIC_BASE_URL` is used.
 4. **Body-parser errors are recognised by their `type`, or by a zlib error code** for a corrupt compressed body. Other errors go to Express as before, such as a static file's 416, so they can still show a stack trace outside production.
@@ -103,4 +103,4 @@ Result: all 15 faults caught by at least one LP1-R7 to LP1-R16 test.
 
 - Scott confirms `SESSION_SECRET` on Upsun (4.4 item 6). Not checked by the builder.
 - Scott and chat Claude review the fault results (4.4 item 7).
-- Scott decides on deviation 1.
+- Deviation 1: nothing open. Scott decided it as O-4 (2026-12-02, spec revision 5).
