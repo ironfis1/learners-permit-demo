@@ -1,13 +1,36 @@
 # Decisions
 
-**D-001: `/mcp` stays public.** `/mcp` stays unauthenticated and reachable by anyone, and the learners-permit-mcp connector stays attached to Scott's Claude account (Scott, 2026-11-30).
+Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md` rule 5.
 
-**D-002: `/mcp` returns only text the server generated.** A reviewed row carries its recommendation text out of `/mcp` only when that text is exactly what `POST /api/recommendation` generated for the same session and scenario. Any other row is returned with its recommendation withheld. Visitor-written text is still stored and still shown to the visitor who wrote it, in their own session.
+## Tier and exposure
+
+**Tier 2** (confirmed against the code in the 2026-11-30 Tier 2 review).
+
+- **Who can reach it:** anyone, at the public Upsun URL. No sign-in.
+- **What it can reach:** three Upsun project variables (`ANTHROPIC_API_KEY`, `SESSION_SECRET`, `ADMIN_RESET_TOKEN`) and one Postgres 16 database holding demo data: fake scenarios and whatever visitors post. Nothing personal. It does not touch any of Scott's accounts.
+- **Exposed surface:** `GET /api/state`, `POST /api/review`, `POST /api/reset`, `POST /api/recommendation`, `POST /api/admin/reset`, `POST /mcp` (four read-only tools) and the static page.
+- **Money:** every recommendation call spends on the Anthropic API. The Anthropic console spend cap on this app's key is set and has been since before the public deploy (Scott, 2026-12-01).
+- **What would change the tier:** real or personal data, a credential that reaches one of Scott's accounts, or any Claude account of Scott's connecting to `/mcp` (standard rule 17).
+
+## Decisions
+
+**D-001: `/mcp` stays public.** `/mcp` stays unauthenticated and reachable by anyone, as a public view of the demo. Scott removed the learners-permit-mcp connector from his Claude account on 2026-12-01, so nothing personal reads from it. Reconnecting any of Scott's Claude accounts to `/mcp` is an exposure change and reopens the tier (standard rule 17). (Revised 2026-12-01; the 2026-11-30 text said the connector stays attached.)
+
+**D-002: Withdrawn 2026-12-01.** The 2026-11-30 decision that `/mcp` return only server-generated text existed only to protect Scott's connector. With the connector removed, it is dropped from LP1 (`docs/build/LP1.md` revision 2).
 
 **D-003: `/mcp` shows all sessions combined.** The MCP tools read across every session, by design: they are a public view of a demo with fake data. One visitor's rows can move a category's stage in that view until the hourly reset. Accepted.
 
 **D-004: The spend controls are the per-IP limit and the console cap.** The per-session limit is a convenience; any GET issues a new session, so it does not stop a script. The per-IP limit (30 per hour) and the Anthropic console spend cap are the controls.
 
-**D-005: `SESSION_SECRET` fails closed in production.** With `NODE_ENV=production`, the server refuses to start if `SESSION_SECRET` is unset or still the development default.
+**D-005: `SESSION_SECRET` fails closed in production.** With `NODE_ENV=production`, the server refuses to start if `SESSION_SECRET` is unset, empty or still the development default.
 
-**D-006: Deploys stay manual for LP1.** `upsun push` does not wait for CI. A deploy gate is out of scope for this milestone and stays an open item.
+**D-006: Deploys stay manual.** `upsun push` does not wait for CI. A deploy gate is a Tier 1 requirement (standard rule 16), not a Tier 2 one, and stays out of scope while this repo is Tier 2.
+
+## Overrides of the standard
+
+None.
+
+## Open against the standard
+
+- Rule 19: main is not protected, and squash and rebase merges are allowed. Scott sets this in the repo settings.
+- Rule 20: no Dependabot grouping. A later milestone.
