@@ -10,11 +10,11 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 - **What it can reach:** three Upsun project variables (`ANTHROPIC_API_KEY`, `SESSION_SECRET`, `ADMIN_RESET_TOKEN`) and one Postgres 16 database holding demo data: fake scenarios and whatever visitors post. Nothing personal. It does not touch any of Scott's accounts.
 - **Exposed surface:** `GET /api/state`, `POST /api/review`, `POST /api/reset`, `POST /api/recommendation`, `POST /api/admin/reset`, `POST /mcp` (four read-only tools) and the static page.
 - **Money:** every recommendation call spends on the Anthropic API. The Anthropic console spend cap on this app's key is set and has been since before the public deploy (Scott, 2026-12-01).
-- **What would change the tier:** real or personal data, a credential that reaches one of Scott's accounts, or any Claude account of Scott's connecting to `/mcp` (standard rule 17).
+- **What would change the tier:** real or personal data, a credential that reaches one of Scott's accounts, or any Claude account of Scott's connecting to `/mcp` (standard rule 18).
 
 ## Decisions
 
-**D-001: `/mcp` stays public.** `/mcp` stays unauthenticated and reachable by anyone, as a public view of the demo. Scott removed the learners-permit-mcp connector from his Claude account on 2026-12-01, so nothing personal reads from it. Reconnecting any of Scott's Claude accounts to `/mcp` is an exposure change and reopens the tier (standard rule 17). (Revised 2026-12-01; the 2026-11-30 text said the connector stays attached.)
+**D-001: `/mcp` stays public.** `/mcp` stays unauthenticated and reachable by anyone, as a public view of the demo. Scott removed the learners-permit-mcp connector from his Claude account on 2026-12-01, so nothing personal reads from it. Reconnecting any of Scott's Claude accounts to `/mcp` is an exposure change and reopens the tier (standard rule 18). (Revised 2026-12-01; the 2026-11-30 text said the connector stays attached.)
 
 **D-002: Withdrawn 2026-12-01.** The 2026-11-30 decision that `/mcp` return only server-generated text existed only to protect Scott's connector. With the connector removed, it is dropped from LP1 (`docs/build/LP1.md` revision 2).
 
@@ -24,13 +24,18 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 
 **D-005: `SESSION_SECRET` fails closed in production.** With `NODE_ENV=production`, the server refuses to start if `SESSION_SECRET` is unset, empty or still the development default.
 
-**D-006: Deploys stay manual.** `upsun push` does not wait for CI. A deploy gate is a Tier 1 requirement (standard rule 16), not a Tier 2 one, and stays out of scope while this repo is Tier 2.
+**D-006: Deploys stay manual.** `upsun push` does not wait for CI. A deploy gate is a Tier 1 requirement (standard rule 17), not a Tier 2 one, and stays out of scope while this repo is Tier 2.
 
 ## Overrides of the standard
 
-None.
+Rule numbers refer to `ironfis1/standards/STANDARD.md` at 73f1c62.
+
+**O-1: Default run budget is 75 seconds, not 60 (rule 13).** Measured on Node 20 on Scott's desktop. The CI limit of 3 minutes stands. Reason: the suite is mostly Playwright browser tests run one at a time against one shared Postgres, because the UI tests reset global state. The 73 tests that existed before LP1 Gate 2 already took 61.0 seconds on Scott's desktop. Getting under 60 means per-worker databases or a smaller browser suite, which is a milestone of its own. Revisit if the default run reaches 90 seconds, and when the suite is reworked. (Scott, 2026-12-01.)
+
+**O-2: Rule 6 does not apply (Tier 1 only).** This repo is Tier 2. Chat Claude still reviews fault results before a merge, as each spec states.
+
+**O-3: Dependency grouping deferred (rule 21).** No Dependabot configuration yet. Reason: outside LP1's scope. To be added in a later milestone.
 
 ## Open against the standard
 
-- Rule 19: main is not protected, and squash and rebase merges are allowed. Scott sets this in the repo settings.
-- Rule 20: no Dependabot grouping. A later milestone.
+- Rule 20: main is not protected, and squash and rebase merges are allowed. Closed by LP1 Gate 2 acceptance (`docs/build/LP1.md` 4.4 item 4): Scott sets it before Gate 2 merges.
