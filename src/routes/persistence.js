@@ -2,6 +2,7 @@ const express = require("express");
 const { query } = require("../db/pool");
 const { SCENARIOS } = require("../data/scenarios");
 const { requireSession, requireAdmin } = require("../middleware/session");
+const { perIpReviewLimiter } = require("../middleware/rateLimit");
 
 const router = express.Router();
 
@@ -18,6 +19,17 @@ const VALID_OUTCOMES = new Set(["correct", "incorrect"]);
 // exists and public/index.html's stageFor()/isExecutionRevoked() for how a
 // single 'failed' row permanently revokes a category regardless of accuracy.
 const VALID_VERIFIED_EXECUTION = new Set(["confirmed", "failed"]);
+
+// LP1 Change B: size limits on a submitted recommendation. max_tokens is
+// 1,000, so no real model answer exceeds 4,000 characters in either field.
+const MAX_RECOMMENDATION_CHARS = 4000;
+const MAX_REASONING_CHARS = 4000;
+
+// LP1 Change C: the only texts a visitor ever sees from these routes' 502s.
+// Never err.message or Postgres text; the server log gets the route name.
+const STATE_FAILED_MESSAGE = "Couldn't load your demo state right now. Try again.";
+const REVIEW_FAILED_MESSAGE = "Couldn't save the review right now. Try again.";
+const RESET_FAILED_MESSAGE = "Couldn't reset right now. Try again.";
 
 // GET /api/state - hydrates the frontend on page load. Returns reviewed
 // decisions only (pending decisions have no server-side row - the server
@@ -57,7 +69,8 @@ router.get("/state", async (req, res) => {
     )];
     res.json({ reviewed, revokedCategories });
   } catch (err) {
-    res.status(502).json({ error: err.message || "Couldn't load state." });
+    console.error("GET /api/state failed");
+    res.status(502).json({ error: STATE_FAILED_MESSAGE });
   }
 });
 
@@ -66,7 +79,10 @@ router.get("/state", async (req, res) => {
 // call is - this doesn't hit any paid API, and legitimate use can mark up
 // to 20 decisions in a single sitting (5 per category since the auto-execute
 // scope add - see src/data/scenarios.js).
-router.post("/review", requireSession, express.json(), async (req, res) => {
+//
+// LP1 Change B: its own per-IP limiter (RATE_LIMIT_REVIEW_PER_IP_PER_HOUR,
+// default 300) and a 16 KB body limit.
+router.post("/review", requireSession, perIpReviewLimiter, express.json({ limit: "16kb" }), async (req, res) => {
   const { id, outcome, recommendation, stageAtTime, verifiedExecution, autoJudgment, autoVerification } = req.body || {};
   const scenarioId = Number(id);
   const scenario = SCENARIOS.find((s) => s.id === scenarioId);
@@ -84,6 +100,15 @@ router.post("/review", requireSession, express.json(), async (req, res) => {
     typeof recommendation.confidence !== "number"
   ) {
     return res.status(400).json({ error: "recommendation is missing or malformed." });
+  }
+  if (recommendation.recommendation.length > MAX_RECOMMENDATION_CHARS) {
+    return res.status(400).json({ error: `recommendation.recommendation must be at most ${MAX_RECOMMENDATION_CHARS} characters.` });
+  }
+  if (recommendation.reasoning.length > MAX_REASONING_CHARS) {
+    return res.status(400).json({ error: `recommendation.reasoning must be at most ${MAX_REASONING_CHARS} characters.` });
+  }
+  if (!Number.isFinite(recommendation.confidence) || recommendation.confidence < 0 || recommendation.confidence > 100) {
+    return res.status(400).json({ error: "recommendation.confidence must be a number from 0 to 100." });
   }
   if (typeof stageAtTime !== "string" || !["learner", "supervised", "licensed", "revoked"].includes(stageAtTime)) {
     return res.status(400).json({ error: "stageAtTime is missing or invalid." });
@@ -124,7 +149,8 @@ router.post("/review", requireSession, express.json(), async (req, res) => {
     );
     res.status(201).json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message || "Couldn't save the review." });
+    console.error("POST /api/review failed");
+    res.status(502).json({ error: REVIEW_FAILED_MESSAGE });
   }
 });
 
@@ -138,7 +164,8 @@ router.post("/reset", requireSession, async (req, res) => {
     await query("DELETE FROM decisions_log WHERE session_id = $1", [req.sessionId || ""]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message || "Couldn't reset." });
+    console.error("POST /api/reset failed");
+    res.status(502).json({ error: RESET_FAILED_MESSAGE });
   }
 });
 
@@ -152,7 +179,8 @@ router.post("/admin/reset", requireAdmin, async (req, res) => {
     await query("TRUNCATE TABLE decisions_log");
     res.json({ ok: true });
   } catch (err) {
-    res.status(502).json({ error: err.message || "Couldn't reset." });
+    console.error("POST /api/admin/reset failed");
+    res.status(502).json({ error: RESET_FAILED_MESSAGE });
   }
 });
 

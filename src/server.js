@@ -12,7 +12,20 @@ const { initDb } = require("./db/init");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const SESSION_SECRET = process.env.SESSION_SECRET || "dev-secret-change-me";
+const DEV_SESSION_SECRET = "dev-secret-change-me";
+const SESSION_SECRET = process.env.SESSION_SECRET || DEV_SESSION_SECRET;
+
+// LP1 Change E (docs/decisions.md D-005): in production, refuse to start
+// with SESSION_SECRET unset, empty or the development default, which would let
+// anyone sign their own session cookie. Outside production, behavior is
+// unchanged.
+if (
+  process.env.NODE_ENV === "production" &&
+  (!process.env.SESSION_SECRET || process.env.SESSION_SECRET === DEV_SESSION_SECRET)
+) {
+  console.error("Refusing to start: SESSION_SECRET is unset or still the development default in production.");
+  process.exit(1);
+}
 
 // Day 5 burst/spend sanity check surfaced this: Upsun's router sits in front
 // of the app as a reverse proxy, so without telling Express that, req.ip is
@@ -43,6 +56,19 @@ app.use("/api", persistenceRoute);
 app.use("/", mcpRoute); // registers POST/GET/DELETE /mcp
 
 app.use(express.static(path.join(__dirname, "..", "public")));
+
+// LP1 Change C: every body-parser failure gets fixed JSON. Without this,
+// Express answers them with an HTML page that includes a stack trace whenever
+// NODE_ENV is not production. A body-parser error carries a type, except a
+// corrupt compressed body, which carries a zlib code. Anything else (such as a
+// static-file 416) goes on to Express as before.
+app.use((err, req, res, next) => {
+  const isBodyFailure = err && (typeof err.type === "string" || /^Z_/.test(err.code || ""));
+  if (!isBodyFailure) return next(err);
+  if (err.status === 413) return res.status(413).json({ error: "Request body too large." });
+  if (err.status === 415) return res.status(415).json({ error: "Unsupported request body." });
+  return res.status(400).json({ error: "Malformed request body." });
+});
 
 async function start() {
   try {

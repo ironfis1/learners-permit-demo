@@ -726,6 +726,19 @@ function renderDetail(){
   el.innerHTML = html;
 }
 
+// LP1 Change D: recommendation text, reasoning, confidence and error strings
+// can come from a visitor (POST /api/review stores what the client sends) or
+// the model, so they are always escaped before going into innerHTML.
+// Scenario data defined in this page is not escaped.
+function escapeHtml(value){
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function renderRecommendationBlock(s, st, stage){
   const conf = st.recommendation.confidence;
   const confColor = conf>=80 ? "rgba(63,167,150,0.18)" : conf>=55 ? "rgba(232,163,61,0.18)" : "rgba(193,80,46,0.18)";
@@ -734,10 +747,10 @@ function renderRecommendationBlock(s, st, stage){
     <div class="recommendation">
       <div class="rec-head">
         <span class="label">Agent Recommendation</span>
-        <span class="confidence-badge" style="background:${confColor};color:${confText};">Confidence: ${conf}</span>
+        <span class="confidence-badge" style="background:${confColor};color:${confText};">Confidence: ${escapeHtml(conf)}</span>
       </div>
-      <div class="rec-action">${st.recommendation.recommendation}</div>
-      <div class="rec-reasoning"><span class="swy">Show Your Work</span>${st.recommendation.reasoning}</div>
+      <div class="rec-action">${escapeHtml(st.recommendation.recommendation)}</div>
+      <div class="rec-reasoning"><span class="swy">Show Your Work</span>${escapeHtml(st.recommendation.reasoning)}</div>
   `;
 
   if(st.status==="pending"){
@@ -922,7 +935,7 @@ async function getRecommendation(id){
     renderDetail();
     renderQueue();
   } catch(err){
-    area.innerHTML = `<div class="error-msg">Couldn't get a recommendation right now. ${err.message || "Try again."}</div>
+    area.innerHTML = `<div class="error-msg">Couldn't get a recommendation right now. ${escapeHtml(err.message || "Try again.")}</div>
       <button class="get-rec-btn" style="margin-top:10px;" onclick="getRecommendation(${id})">Retry</button>`;
   }
 }
@@ -1113,8 +1126,8 @@ function renderAudit(){
       </div>
       <div class="audit-detail" id="audit-detail-${i}" style="display:none;">
         <span class="swy">Show Your Work</span>
-        ${a.recommendation.reasoning}<br><br>
-        <span class="mono" style="font-size:11px;">Recommendation: ${a.recommendation.recommendation} · Confidence: ${a.recommendation.confidence} · ${judgmentLabel} · Verified Execution (${verificationLabel}): ${a.verifiedExecution==="failed" ? "FAILED" : "Confirmed"}</span>
+        ${escapeHtml(a.recommendation.reasoning)}<br><br>
+        <span class="mono" style="font-size:11px;">Recommendation: ${escapeHtml(a.recommendation.recommendation)} · Confidence: ${escapeHtml(a.recommendation.confidence)} · ${judgmentLabel} · Verified Execution (${verificationLabel}): ${a.verifiedExecution==="failed" ? "FAILED" : "Confirmed"}</span>
       </div>
     </div>
   `;

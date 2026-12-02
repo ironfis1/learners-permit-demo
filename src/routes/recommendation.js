@@ -7,6 +7,29 @@ const router = express.Router();
 
 const ANTHROPIC_MODEL = "claude-sonnet-4-6";
 const ANTHROPIC_VERSION = "2023-06-01";
+const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+
+// LP1 Change C: the only texts a visitor ever sees from this route's 502s.
+// Never err.message, upstream body text or database text.
+const NOT_CONFIGURED_MESSAGE = "Server is not configured with an Anthropic API key yet.";
+const RECOMMENDATION_FAILED_MESSAGE = "The recommendation service did not answer. Try again.";
+
+// LP1 Change A: test-only override for the Messages API host, so the test
+// suite can point the server at a local stub. Deliberately not
+// ANTHROPIC_BASE_URL, which some tooling sets on its own. Read at call time,
+// so the resolved value can be checked without making a call. Stays unset on
+// Upsun.
+function anthropicEndpoint() {
+  const base = (process.env.LP_ANTHROPIC_BASE_URL || DEFAULT_ANTHROPIC_BASE_URL).replace(/\/+$/, "");
+  return `${base}/v1/messages`;
+}
+
+class UpstreamError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.upstreamStatus = status;
+  }
+}
 
 function buildPrompt(scenario) {
   return `You are an operations decision-support agent for a 14-location pest control company, operating inside "The Learner's Permit" framework: a staged-autonomy system where every recommendation must show its reasoning before it can be trusted.
@@ -71,10 +94,12 @@ function extractJsonObject(text) {
 async function callAnthropic(prompt) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    throw new Error("Server is not configured with an Anthropic API key yet.");
+    const err = new Error(NOT_CONFIGURED_MESSAGE);
+    err.notConfigured = true;
+    throw err;
   }
 
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
+  const response = await fetch(anthropicEndpoint(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -89,8 +114,8 @@ async function callAnthropic(prompt) {
   });
 
   if (!response.ok) {
-    const bodyText = await response.text().catch(() => "");
-    throw new Error(`Anthropic API returned ${response.status}: ${bodyText.slice(0, 200)}`);
+    // The upstream body is never read: it must not reach the visitor or the log.
+    throw new UpstreamError("Anthropic API returned an error status", response.status);
   }
 
   const data = await response.json();
@@ -131,16 +156,24 @@ router.post(
       return res.status(400).json({ error: "Unknown or missing scenario id." });
     }
 
+    let parsed;
     try {
       const prompt = buildPrompt(scenario);
-      const parsed = await callAnthropic(prompt);
-      return res.json(parsed);
+      parsed = await callAnthropic(prompt);
     } catch (err) {
-      return res.status(502).json({
-        error: err.message || "Couldn't get a recommendation right now. Try again.",
-      });
+      if (err.notConfigured) {
+        console.error("POST /api/recommendation failed: not configured");
+        return res.status(502).json({ error: NOT_CONFIGURED_MESSAGE });
+      }
+      console.error(
+        "POST /api/recommendation failed" + (err.upstreamStatus ? `: upstream status ${err.upstreamStatus}` : "")
+      );
+      return res.status(502).json({ error: RECOMMENDATION_FAILED_MESSAGE });
     }
+
+    return res.json(parsed);
   }
 );
 
 module.exports = router;
+module.exports.anthropicEndpoint = anthropicEndpoint;

@@ -9,6 +9,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # LP1 Change F (standard rule 13): fail fast instead of hanging.
+    timeout-minutes: 3
 
     # Postgres 16 to match the version deployed on Upsun (.upsun/config.yaml).
     # The app's own initDb() creates the decisions_log table against this
