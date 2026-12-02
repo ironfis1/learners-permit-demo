@@ -30,11 +30,11 @@ Before this app is ever deployed somewhere publicly reachable:
 Secrets are never committed to `.upsun/config.yaml` (it's in Git). Set them as project variables before or after the first push:
 
 ```
-upsun variable:create --level project --name ANTHROPIC_API_KEY --value <your key> --sensitive true
-upsun variable:create --level project --name SESSION_SECRET --value "$(openssl rand -hex 32)" --sensitive true
+upsun variable:create --level project --name env:ANTHROPIC_API_KEY --value <your key> --sensitive true
+upsun variable:create --level project --name env:SESSION_SECRET --value "$(openssl rand -hex 32)" --sensitive true
 # optional, defaults are already sane:
-upsun variable:create --level project --name RATE_LIMIT_PER_SESSION_PER_HOUR --value 15
-upsun variable:create --level project --name RATE_LIMIT_PER_IP_PER_HOUR --value 30
+upsun variable:create --level project --name env:RATE_LIMIT_PER_SESSION_PER_HOUR --value 15
+upsun variable:create --level project --name env:RATE_LIMIT_PER_IP_PER_HOUR --value 30
 ```
 
 Then push and get the live URL:
@@ -43,6 +43,8 @@ Then push and get the live URL:
 upsun push
 upsun url
 ```
+
+After the first deploy, Upsun deploys main from GitHub whenever it changes, so a merged pull request goes live without `upsun push` (`docs/decisions.md` D-006). To check the variables, use `upsun variable:list`; `upsun variable:get` needs the full name, `env:` prefix included.
 
 To seed realistic demo data on the live environment: `upsun ssh -- "npm run seed"`.
 

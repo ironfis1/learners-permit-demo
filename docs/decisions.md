@@ -24,7 +24,9 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 
 **D-005: `SESSION_SECRET` fails closed in production.** With `NODE_ENV=production`, the server refuses to start if `SESSION_SECRET` is unset, empty or still the development default.
 
-**D-006: Deploys stay manual.** `upsun push` does not wait for CI. A deploy gate is a Tier 1 requirement (standard rule 17), not a Tier 2 one, and stays out of scope while this repo is Tier 2.
+**D-006: Deploys run on merge to main.** Upsun deploys main when it changes on GitHub (observed 2026-12-02: after the LP1 Gate 2 and #26 merges, `upsun push -e main` reported production already up to date with both). Main is protected with the CI `test` check required (standard rule 20), so a merge, and with it a deploy, waits for green tests. A formal deploy gate is a Tier 1 requirement (standard rule 17), not a Tier 2 one. (Corrected 2026-12-02; the earlier text said deploys were manual through `upsun push`.)
+
+**D-007: The row-counting tests run alone and first.** The LP1 tests in `api-security.spec.js` and `api-hardening.spec.js` count every row in `decisions_log` and one truncates it, so they run in their own Playwright project with one worker, before the browser tests run two at a time (LP2 change C). When one of them fails, Playwright skips the browser tests. Accepted: the run is red either way, and the security results are always reported. (Scott, 2026-12-02, by locking LP2.)
 
 ## Overrides of the standard
 
@@ -36,7 +38,7 @@ Rule numbers refer to `ironfis1/standards/STANDARD.md` at 73f1c62.
 
 **O-3: Dependency grouping deferred (rule 21).** No Dependabot configuration yet. Reason: outside LP1's scope. To be added in a later milestone.
 
-**O-4: Older browser tests request Google Fonts (rule 13, hermetic default run).** `public/index.html` links fonts.googleapis.com, and the 50 browser tests written before LP1 (`api-mocked`, `logic`, `ui`, `verified-execution`) do not block outside hosts. The 23 Gate 1 tests use Playwright's request client and never fetch the page. The LP1-R15 tests block every host except 127.0.0.1. Checked by chat Claude on 2026-12-02 (cloud sandbox, Linux, Node 22, Postgres 16, Chromium headless shell 1243, against PR #24 at 3dd1472): with the font requests failing, all 50 older tests pass; with a font request that never answers, `page.goto("/")` waits on the stylesheet and times out, so every one of those tests would fail. A network that hangs on fonts.googleapis.com breaks the default run. Fixed in the suite rework: self-host the fonts, or block outside hosts in the Playwright config. (Scott, 2026-12-02.)
+**O-4: Older browser tests request Google Fonts (rule 13, hermetic default run).** `public/index.html` links fonts.googleapis.com, and the 50 browser tests written before LP1 (`api-mocked`, `logic`, `ui`, `verified-execution`) do not block outside hosts. The 23 Gate 1 tests request `/` through Playwright's request client to get a session, but never load the page in a browser, so they never request the fonts. The LP1-R15 tests block every host except 127.0.0.1. Checked by chat Claude on 2026-12-02 (cloud sandbox, Linux, Node 22, Postgres 16, Chromium headless shell 1243, against PR #24 at 3dd1472): with the font requests failing, all 50 older tests pass; with a font request that never answers, `page.goto("/")` waits on the stylesheet and times out, so every one of those tests would fail. A network that hangs on fonts.googleapis.com breaks the default run. Fixed in the suite rework: self-host the fonts, or block outside hosts in the Playwright config. (Scott, 2026-12-02.)
 
 ## Open against the standard
 
