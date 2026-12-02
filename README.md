@@ -21,7 +21,7 @@ Before this app is ever deployed somewhere publicly reachable:
 2. Set a real `SESSION_SECRET` (not the `dev-secret-change-me` default) via `openssl rand -hex 32`.
 3. Confirm `RATE_LIMIT_PER_SESSION_PER_HOUR` / `RATE_LIMIT_PER_IP_PER_HOUR` are set to sane values for the deployment (defaults: 15/hour per session, 30/hour per IP).
 
-**Confirmation this was done before Day 3's public deploy:** _(fill in once done)_
+**Confirmation:** step 1 is done. The spend cap is set on this app's Anthropic API key in the console, and has been since before the public deploy (confirmed by Scott, 2026-12-01).
 
 ## Deploying to Upsun (Day 3)
 
@@ -63,7 +63,7 @@ To wipe *everyone's* history at once (the real global reset, not exposed in any 
 This is a work-in-progress, multi-day build. Full spec: `Upsun_Trial_LearnersPermit_Plan_v3.md` and the per-day spec files (`Day1-Wrap-App.md` through `Day5-Polish-CostCheck-Outreach.md`) in the Drive LearnersPermit folder.
 
 - **Day 1:** wrapped in Express, folder scaffolding for later days, local run parity with the original artifact.
-- **Day 2:** `/api/recommendation` route holds the Anthropic key server-side and builds the prompt from the server's own trusted scenario data (client sends only a scenario id). Silent session-cookie gate plus per-session/per-IP rate limiting protect the route without adding any friction for a real visitor - see `Day2-Server-Side-API-Controls.md` for the full reasoning. Spend cap on the Anthropic key itself is a manual step, tracked above, not yet done.
+- **Day 2:** `/api/recommendation` route holds the Anthropic key server-side and builds the prompt from the server's own trusted scenario data (client sends only a scenario id). Silent session-cookie gate plus per-session/per-IP rate limiting protect the route without adding any friction for a real visitor - see `Day2-Server-Side-API-Controls.md` for the full reasoning. Spend cap on the Anthropic key itself is a manual step, tracked above, and is done.
 - **Day 3:** real persistence via a small Upsun-managed PostgreSQL service (`decisions_log` table). `GET /api/state` hydrates the frontend on load; `POST /api/review` writes through on every review. `npm run seed` populates realistic demo data on demand. Deployed to Upsun.
 - **Public launch pivot:** moved from "one recruiter link" to "public LinkedIn traffic." `decisions_log` rows are now scoped by `session_id` so concurrent visitors never see or affect each other's data. `POST /api/reset` (visitor-facing, linked from the page as "Reset My Demo") clears only the caller's own session - no auth beyond the normal session cookie, since it can't spill over. `POST /api/admin/reset` is the real global wipe, gated by a separate `ADMIN_RESET_TOKEN` secret (constant-time comparison, see `src/middleware/session.js`), not linked from any UI.
 - **Day 4 (this commit):** preview-environment data-cloning demo (branch push → Upsun clones production's Postgres data automatically, confirmed via matching `/api/state` output including timestamps; isolation confirmed via a visible code-only change present on the preview URL and absent from production). MCP server exposing 4 read-only tools (see above). Test plan reconciled to v3 and a real CI gate wired up via GitHub Actions - see above. The gate caught a real bug on its first run (malformed-JSON handling in `getRecommendation()`), fixed and reverified.
