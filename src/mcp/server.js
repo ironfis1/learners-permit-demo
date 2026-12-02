@@ -22,6 +22,15 @@ function textResult(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
+// LP1 Change C: a tool failure (for example the database being down) returns
+// this fixed text to the caller, never err.message. The log gets the tool name.
+const TOOL_FAILED_MESSAGE = "Couldn't read the demo data right now. Try again.";
+
+function toolFailed(tool) {
+  console.error("MCP " + tool + " failed");
+  return errorResult(TOOL_FAILED_MESSAGE);
+}
+
 function errorResult(message) {
   return { content: [{ type: "text", text: JSON.stringify({ error: message }, null, 2) }], isError: true };
 }
@@ -36,7 +45,7 @@ function buildServer() {
       try {
         return textResult(await listPendingDecisions());
       } catch (err) {
-        return errorResult(err.message);
+        return toolFailed("list_pending_decisions");
       }
     }
   );
@@ -53,7 +62,7 @@ function buildServer() {
         if (!decision) return errorResult(`No scenario with id ${id}.`);
         return textResult(decision);
       } catch (err) {
-        return errorResult(err.message);
+        return toolFailed("get_decision");
       }
     }
   );
@@ -68,7 +77,7 @@ function buildServer() {
       try {
         return textResult(await getPermitStatus(category));
       } catch (err) {
-        return errorResult(err.message);
+        return toolFailed("get_permit_status");
       }
     }
   );
@@ -83,7 +92,7 @@ function buildServer() {
       try {
         return textResult(await getAuditTrail(category));
       } catch (err) {
-        return errorResult(err.message);
+        return toolFailed("get_audit_trail");
       }
     }
   );

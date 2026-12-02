@@ -26,4 +26,15 @@ const perIpLimiter = rateLimit({
   message: { error: "Rate limit reached for this network. Try again later." },
 });
 
-module.exports = { perSessionLimiter, perIpLimiter };
+// LP1 Change B: POST /api/review gets its own per-IP limiter, a separate
+// instance with its own counter, so reviews never consume the
+// recommendation route's limit (or the reverse).
+const perIpReviewLimiter = rateLimit({
+  windowMs: HOUR_MS,
+  max: Number(process.env.RATE_LIMIT_REVIEW_PER_IP_PER_HOUR || 300),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Review limit reached for this network. Try again later." },
+});
+
+module.exports = { perSessionLimiter, perIpLimiter, perIpReviewLimiter };
