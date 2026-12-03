@@ -12,7 +12,7 @@
 // beforeEach to keep that background auto-processing from racing their
 // assertions. Group I exists specifically to watch that automation run to
 // completion, so it swaps the block for a real (mocked) response.
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const { resetState, mockRecommendation, blockRecommendation } = require("./helpers");
 
 test.beforeEach(async ({ page }) => {

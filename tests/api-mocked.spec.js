@@ -1,7 +1,7 @@
 // TestPlan v3 C4, I1-I3 - deterministic assertions that depend on mocking
 // POST /api/recommendation (the server-side route added in Day 2), not
 // api.anthropic.com directly - the browser never calls Anthropic anymore.
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const { resetState } = require("./helpers");
 
 test.beforeEach(async ({ page }) => {
