@@ -31,8 +31,30 @@ class UpstreamError extends Error {
   }
 }
 
+// LP4 change A (docs/decisions.md D-013): each category's prompt takes its
+// role and voice from its own frame. The four operations categories share
+// one frame, so their prompts are unchanged.
+const FIELD_OPERATIONS = {
+  role: "an operations decision-support agent for a 14-location pest control company",
+  language: "plain operational language",
+  reasoning: "plain, concrete operational reasoning",
+  voice: "someone who actually runs field operations",
+};
+
+const PROMPT_FRAMES = {
+  dispatch: FIELD_OPERATIONS,
+  invoice: FIELD_OPERATIONS,
+  refund: FIELD_OPERATIONS,
+  escalation: FIELD_OPERATIONS,
+};
+
 function buildPrompt(scenario) {
-  return `You are an operations decision-support agent for a 14-location pest control company, operating inside "The Learner's Permit" framework: a staged-autonomy system where every recommendation must show its reasoning before it can be trusted.
+  const frame = PROMPT_FRAMES[scenario.category];
+  if (!frame) {
+    // Caught by the route, which answers with its fixed 502 message.
+    throw new Error("No prompt frame for this category");
+  }
+  return `You are ${frame.role}, operating inside "The Learner's Permit" framework: a staged-autonomy system where every recommendation must show its reasoning before it can be trusted.
 
 Category: ${CATEGORIES[scenario.category].label}
 Location: ${scenario.location}
@@ -40,7 +62,7 @@ Scenario: ${scenario.context}
 Available options: ${scenario.options}
 
 Respond with ONLY valid JSON, no markdown formatting, no code fences, no preamble:
-{"recommendation": "<the specific action you recommend, in plain operational language, one sentence>", "reasoning": "<2-3 sentences of plain, concrete operational reasoning for why, in the voice of someone who actually runs field operations, not generic risk-speak>", "confidence": <integer 0-100>}`;
+{"recommendation": "<the specific action you recommend, in ${frame.language}, one sentence>", "reasoning": "<2-3 sentences of ${frame.reasoning} for why, in the voice of ${frame.voice}, not generic risk-speak>", "confidence": <integer 0-100>}`;
 }
 
 // Extracts the first complete top-level JSON object from arbitrary text,
@@ -177,3 +199,4 @@ router.post(
 
 module.exports = router;
 module.exports.anthropicEndpoint = anthropicEndpoint;
+module.exports.buildPrompt = buildPrompt;

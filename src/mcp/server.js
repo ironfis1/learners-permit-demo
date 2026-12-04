@@ -18,6 +18,9 @@ const { z } = require("zod");
 const { perIpLimiter } = require("../middleware/rateLimit");
 const { listPendingDecisions, getDecision, getPermitStatus, getAuditTrail, VALID_CATEGORIES } = require("./data");
 
+// LP4 change B: the descriptions name exactly the categories the server has.
+const CATEGORY_LIST = [...VALID_CATEGORIES].join(" | ");
+
 function textResult(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
@@ -71,7 +74,7 @@ function buildServer() {
     "get_permit_status",
     {
       description: "Get the current stage (Learner's Permit / Supervised / Licensed), accuracy, and total reviewed for a category.",
-      inputSchema: { category: z.enum([...VALID_CATEGORIES]).describe("dispatch | invoice | refund | escalation") },
+      inputSchema: { category: z.enum([...VALID_CATEGORIES]).describe(CATEGORY_LIST) },
     },
     async ({ category }) => {
       try {
@@ -86,7 +89,7 @@ function buildServer() {
     "get_audit_trail",
     {
       description: "Get the persisted review history, newest first, optionally filtered to one category.",
-      inputSchema: { category: z.enum([...VALID_CATEGORIES]).optional().describe("Optional: dispatch | invoice | refund | escalation") },
+      inputSchema: { category: z.enum([...VALID_CATEGORIES]).optional().describe("Optional: " + CATEGORY_LIST) },
     },
     async ({ category }) => {
       try {
