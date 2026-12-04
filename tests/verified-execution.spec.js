@@ -16,7 +16,7 @@
 // resulting accuracy/stage math. The one exception is the "review UI
 // controls" describe block at the bottom, which needs the fetch to actually
 // resolve.
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const { resetState, mockRecommendation, blockRecommendation } = require("./helpers");
 
 test.beforeEach(async ({ page }) => {

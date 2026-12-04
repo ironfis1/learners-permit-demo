@@ -18,7 +18,7 @@
 // in public/index.html) - without the block, those background fetches would
 // race this file's direct state manipulation and its assertions about exact
 // accuracy numbers.
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const { resetState, blockRecommendation } = require("./helpers");
 
 test.beforeEach(async ({ page }) => {

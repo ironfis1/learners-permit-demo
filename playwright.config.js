@@ -19,18 +19,38 @@ const BASE_URL = LIVE_BASE_URL || `http://127.0.0.1:${PORT}`;
 
 module.exports = defineConfig({
   testDir: "./tests",
-  fullyParallel: false, // shared database state (see resetState in beforeEach) - keep runs serialized to avoid cross-test interference
-  workers: 1,
-  // Local runs against an already-deployed instance (LIVE_BASE_URL) hit the
-  // same real network/render timing variance CI's retry exists for - give
-  // them the same one-retry cushion instead of chasing it with timeouts.
-  retries: process.env.CI || process.env.LIVE_BASE_URL ? 1 : 0,
+  // LP2 change C: the tests in one file run in order, one at a time. Two files
+  // of browser tests may run at once: each test has its own browser context and
+  // session, and rows are scoped by session.
+  fullyParallel: false,
+  workers: 2,
+  // LP2 change C: no retry locally or in CI, so a flaky test shows up as red.
+  // Runs against an already-deployed instance (LIVE_BASE_URL) hit real
+  // network/render timing variance - give them a one-retry cushion instead of
+  // chasing it with timeouts.
+  retries: process.env.LIVE_BASE_URL ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: BASE_URL,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // LP2 change C (docs/decisions.md D-007): the api tests count every row in
+  // decisions_log and one truncates it, so they run alone and first. Every spec
+  // file must be in exactly one project (LP2-R2 in tests/suite.spec.js).
+  projects: [
+    {
+      name: "api",
+      testMatch: /[\\/](api-security|api-hardening|suite|workflow-pins)\.spec\.js$/,
+      workers: 1,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "browser",
+      testMatch: /[\\/](api-mocked|logic|ui|verified-execution)\.spec\.js$/,
+      dependencies: ["api"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+  ],
   webServer: LIVE_BASE_URL
     ? undefined // pointing at an already-deployed instance - nothing to boot locally
     : {
