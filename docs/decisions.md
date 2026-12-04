@@ -30,19 +30,20 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 
 **D-008: CI runs once per pull request commit, with no install retry.** `ci.yml` runs on pull requests to any branch and on pushes to main only, so a branch push with no pull request runs no CI; builders open the pull request to get a run. The Playwright browser is cached per Playwright version, and system packages install in their own step. A slow install is not retried: it fails the run, the log names the step, and Scott reruns it by hand. Reason: on PR #29 the push run at 0d98318 timed out in the browser install after 171 seconds, and a retry would hide a slow mirror the way a test retry hides a flaky test (standard rule 15). (Scott, by locking LP3.)
 
+**D-009: The hermetic fixture also covers contexts a test makes itself.** `tests/support/test.js` blocks other hosts in the `context` fixture and, through an automatic fixture, in any context made with `browser.newContext()` or `browser.newPage()` during the test. LP2-R1 checks both. A consequence: every test that takes `test` from that file starts a browser, including the file-reading tests in `suite.spec.js`. Accepted: the cost is a fraction of a second, and no browser test can step outside the fixture. (LP2 deviation 1, reviewed by chat Claude and Scott before the 2026-12-04 merge.)
+
 ## Overrides of the standard
 
 Rule numbers refer to `ironfis1/standards/STANDARD.md` at 73f1c62.
 
-**O-1: Default run budget is 90 seconds, not 60 (rule 13).** Measured on Node 20 on Scott's desktop, median of three runs. The CI limit of 3 minutes stands. Reason: the suite is mostly Playwright browser tests run one at a time against one shared Postgres, because the UI tests reset global state. On Node 20 the 73 tests that existed before LP1 Gate 2 take 68.9 seconds on Scott's desktop, and run-to-run variation there is about 4 seconds. Getting under 60 means per-worker databases or a smaller browser suite, which is a milestone of its own: the suite rework, an open item below. (Scott approved an override 2026-12-01 at 75 seconds; raised to 90 on 2026-12-02 after the Node 20 measurement.)
+**O-1: Retired 2026-12-04.** The 90-second default run budget is gone; rule 13's 60 seconds applies. LP2 split the suite into an `api` project at one worker and a `browser` project at two, and measured the full default run on Node 20 on Scott's desktop at 20.7 seconds median of three (20.7, 21.3, 20.6), with the CI job at 107 seconds (`docs/build/LP2-as-built.md`).
 
 **O-2: Rule 6 does not apply (Tier 1 only).** This repo is Tier 2. Chat Claude still reviews fault results before a merge, as each spec states.
 
-**O-3: Dependency grouping deferred (rule 21).** No Dependabot configuration yet. Reason: outside LP1's scope. To be added in a later milestone.
+**O-3: Retired 2026-12-04.** `.github/dependabot.yml` (LP2 change D) groups npm and GitHub Actions updates monthly, minor and patch only, at least 5 days after release. Its first grouped pull request, #30, opened and merged on 2026-12-04.
 
-**O-4: Older browser tests request Google Fonts (rule 13, hermetic default run).** `public/index.html` links fonts.googleapis.com, and the 50 browser tests written before LP1 (`api-mocked`, `logic`, `ui`, `verified-execution`) do not block outside hosts. The 23 Gate 1 tests request `/` through Playwright's request client to get a session, but never load the page in a browser, so they never request the fonts. The LP1-R15 tests block every host except 127.0.0.1. Checked by chat Claude on 2026-12-02 (cloud sandbox, Linux, Node 22, Postgres 16, Chromium headless shell 1243, against PR #24 at 3dd1472): with the font requests failing, all 50 older tests pass; with a font request that never answers, `page.goto("/")` waits on the stylesheet and times out, so every one of those tests would fail. A network that hangs on fonts.googleapis.com breaks the default run. Fixed in the suite rework: self-host the fonts, or block outside hosts in the Playwright config. (Scott, 2026-12-02.)
+**O-4: Retired 2026-12-04.** Every browser test takes `test` from `tests/support/test.js`, which aborts each request to a host other than `baseURL`'s, so the Google Fonts request no longer reaches the network (LP2 changes A and B; LP2-R1 and LP2-R3 check it). The fonts are still linked from `public/index.html`; the tests just never fetch them.
 
 ## Open against the standard
 
-- Rule 13: suite rework to bring the default run back toward 60 seconds and retire O-1, and to make the browser tests hermetic and retire O-4 (self-host the fonts, or block outside hosts in the Playwright config). A later milestone.
-
+None.
