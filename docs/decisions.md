@@ -10,7 +10,7 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 - **What it can reach:** three Upsun project variables (`ANTHROPIC_API_KEY`, `SESSION_SECRET`, `ADMIN_RESET_TOKEN`) and one Postgres 16 database holding demo data: fake scenarios and whatever visitors post. Nothing personal. It does not touch any of Scott's accounts.
 - **Exposed surface:** `GET /api/state`, `POST /api/review`, `POST /api/reset`, `POST /api/recommendation`, `POST /api/admin/reset`, `POST /mcp` (four read-only tools) and the static page.
 - **Money:** every recommendation call spends on the Anthropic API. The Anthropic console spend cap on this app's key is set and has been since before the public deploy (Scott, 2026-12-01).
-- **What would change the tier:** real or personal data, a credential that reaches one of Scott's accounts, or any Claude account of Scott's connecting to `/mcp` (standard rule 18).
+- **What would change the tier:** real or personal data, a credential that reaches one of Scott's accounts, any Claude account of Scott's connecting to `/mcp` (standard rule 18), or any other system reading from or writing to this app (D-011).
 
 ## Decisions
 
@@ -31,6 +31,19 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 **D-008: CI runs once per pull request commit, with no install retry.** `ci.yml` runs on pull requests to any branch and on pushes to main only, so a branch push with no pull request runs no CI; builders open the pull request to get a run. The Playwright browser is cached per Playwright version, and system packages install in their own step. A slow install is not retried: it fails the run, the log names the step, and Scott reruns it by hand. Reason: on PR #29 the push run at 0d98318 timed out in the browser install after 171 seconds, and a retry would hide a slow mirror the way a test retry hides a flaky test (standard rule 15). (Scott, by locking LP3.)
 
 **D-009: The hermetic fixture also covers contexts a test makes itself.** `tests/support/test.js` blocks other hosts in the `context` fixture and, through an automatic fixture, in any context made with `browser.newContext()` or `browser.newPage()` during the test. LP2-R1 checks both. A consequence: every test that takes `test` from that file starts a browser, including the file-reading tests in `suite.spec.js`. Accepted: the cost is a fraction of a second, and no browser test can step outside the fixture. (LP2 deviation 1, reviewed by chat Claude and Scott before the 2026-12-04 merge.)
+
+**D-010: `docs/PRINCIPLES.md` restates; it does not define.** The definition of The Learner's Permit is kept by Scott outside this repo. `docs/PRINCIPLES.md` is its public statement for this demo and never adds to it. A change to that file follows a change to the definition, by pull request; Scott's merge is the approval. (Scott, 2026-12-04.)
+
+**D-011: Nothing depends on this app.** No other system reads a permit status from `/mcp` or the HTTP API, or writes to this app. The exposure in D-001 stays as it is (public, invented data, no account of Scott's connected), and an outage here stops nothing else. (Scott, 2026-12-04.)
+
+**D-012: The next scenario is a fifth category, on recorded data only.** A software-delivery category (reviewing a finished build gate: approve it or send it back) is added the same way as the four that exist, with one planted Verified Execution failure. Invented, recorded data only: the app never runs model-written code. It is sized, and its measure of success named, before its spec is locked. (Scott, 2026-12-04.)
+
+### Candidates to test here
+
+Not decided, not scheduled.
+
+1. A reviewer's correction, with a few words of why, feeding the next recommendation in that category.
+2. A model that grades Judgment, with a deterministic check that the grade was applied as stated.
 
 ## Overrides of the standard
 
