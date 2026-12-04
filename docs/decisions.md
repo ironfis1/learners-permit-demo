@@ -28,6 +28,8 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 
 **D-007: The row-counting tests run alone and first.** The LP1 tests in `api-security.spec.js` and `api-hardening.spec.js` count every row in `decisions_log` and one truncates it, so they run in their own Playwright project with one worker, before the browser tests run two at a time (LP2 change C). When one of them fails, Playwright skips the browser tests. Accepted: the run is red either way, and the security results are always reported. (Scott, 2026-12-02, by locking LP2.)
 
+**D-008: CI runs once per pull request commit, with no install retry.** `ci.yml` runs on pull requests to any branch and on pushes to main only, so a branch push with no pull request runs no CI; builders open the pull request to get a run. The Playwright browser is cached per Playwright version, and system packages install in their own step. A slow install is not retried: it fails the run, the log names the step, and Scott reruns it by hand. Reason: on PR #29 the push run at 0d98318 timed out in the browser install after 171 seconds, and a retry would hide a slow mirror the way a test retry hides a flaky test (standard rule 15). (Scott, by locking LP3.)
+
 ## Overrides of the standard
 
 Rule numbers refer to `ironfis1/standards/STANDARD.md` at 73f1c62.
