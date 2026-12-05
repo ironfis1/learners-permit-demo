@@ -33,11 +33,39 @@ SAR-Laptop, Windows 11, Node v24.23.0, Playwright 1.65.1, at 25dd472. Each fault
 
 Result: all 7 faults caught by an LP4 test, each by the test the spec's scratch run named. Unfaulted baseline: 3 passed.
 
+### Desktop acceptance (3.4 items 2 and 3)
+
+Scott's desktop, Windows, Node v20.20.2, Postgres 16 in Docker, at 407ee16. Full suite run with `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`.
+
+**Run time and flake check (item 3):** three timed full-suite runs, each with 103 passed.
+
+| Run | Time | Result |
+|---|---|---|
+| 1 | 21.34 s | 103 passed |
+| 2 | 22.01 s | 103 passed |
+| 3 | 21.51 s | 103 passed |
+
+Median: 21.51 s, under the 60-second limit. No test failed in any run.
+
+**Fault check (item 2):** a clean baseline run gave 103 passed. Each fault was then applied alone, the full suite run, and the fault reverted with `git checkout HEAD -- .`. None committed.
+
+| Fault | Change | Passed | Failed | Tests that failed |
+|---|---|---|---|---|
+| K1 | page only: scenario 9's options "offer a free re-treatment" | 102 | 1 | LP4-R1 |
+| K2 | server only: scenario 22's `groundTruthExecution` "failed" | 102 | 1 | LP4-R1 |
+| K3 | page only: refund label "Refund" | 102 | 1 | LP4-R1 |
+| K4 | `FIELD_OPERATIONS.voice` drops "actually" | 102 | 1 | LP4-R2 |
+| K5 | `invoice` gets its own frame, `role` "an accounts payable decision-support agent for a 14-location pest control company" | 102 | 1 | LP4-R2 |
+| K6 | `get_permit_status`'s category argument description hand-typed "dispatch \| invoice \| refund" | 102 | 1 | LP4-R3 |
+| K7 | scenario 23's `id` is 22 in both copies | 101 | 2 | LP4-R1, B3 |
+
+Result: all 7 faults caught on the full suite.
+
 ### CI (3.4 item 1)
 
 Recorded in the pull request.
 
 ### Open
 
-- **3.4 items 2 and 3 on Scott's desktop** (Windows, Postgres 16 in Docker, Node 20 through `npx -y -p node@20`): K1 to K7 against the full 103-test suite, and three timed full runs with their median and `node -v`. Not run: no Postgres on the build machine.
+- **3.4 items 2 and 3 on Scott's desktop:** done. See "Desktop acceptance".
 - Before merge: Scott and chat Claude review the fault results (3.4 item 5).
