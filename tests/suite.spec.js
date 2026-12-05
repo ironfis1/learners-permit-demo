@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const CONFIG = path.join(__dirname, "..", "playwright.config.js");
 const API_FILES = ["api-security.spec.js", "api-hardening.spec.js", "suite.spec.js", "workflow-pins.spec.js"];
-const BROWSER_FILES = ["api-mocked.spec.js", "logic.spec.js", "ui.spec.js", "verified-execution.spec.js"];
+const BROWSER_FILES = ["api-mocked.spec.js", "categories.spec.js", "logic.spec.js", "ui.spec.js", "verified-execution.spec.js"];
 
 test("LP2-R1: a page in the default run reaches no host but the app", async ({ page, browser, baseURL }) => {
   const appHost = new URL(baseURL).hostname;

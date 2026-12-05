@@ -46,7 +46,7 @@ module.exports = defineConfig({
     },
     {
       name: "browser",
-      testMatch: /[\\/](api-mocked|logic|ui|verified-execution)\.spec\.js$/,
+      testMatch: /[\\/](api-mocked|categories|logic|ui|verified-execution)\.spec\.js$/,
       dependencies: ["api"],
       use: { ...devices["Desktop Chrome"] },
     },
