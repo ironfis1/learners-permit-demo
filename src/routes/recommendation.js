@@ -46,6 +46,12 @@ const PROMPT_FRAMES = {
   invoice: FIELD_OPERATIONS,
   refund: FIELD_OPERATIONS,
   escalation: FIELD_OPERATIONS,
+  delivery: {
+    role: "a delivery decision-support agent for the in-house software team of a 14-location pest control company",
+    language: "plain engineering language",
+    reasoning: "plain, concrete engineering reasoning",
+    voice: "an engineering lead who reviews finished build gates before they ship",
+  },
 };
 
 function buildPrompt(scenario) {
