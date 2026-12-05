@@ -86,7 +86,7 @@ Recorded in the pull request.
 1. **Built on SARHOMEPC (Windows 11, Node v26.13.0, Playwright 1.65.1), not on Node 20.** The verification run below is on this machine's default Node. The three timed Node 20 runs (4.4 item 3) are left to Scott.
 2. **LP4-R5 clicks through the UI as the spec describes:** it opens the Software Delivery group by its header, and for 24 to 26 clicks the row, Get Recommendation, Mark Correct and Verified Execution: Confirmed, by button name. The audit log checks read the page's `auditLog`. `revokedCategories` is polled from `GET /api/state`, because the page persists each review without waiting.
 3. **LP4-R6 compares** each of the other four categories' `stageFor`, `trackRecord` and `verifiedTrackRecord` before and after review 24 fails.
-4. **Before the change (standard rule 16)** was not re-run here; the spec's scratch run (section 6) recorded that LP4-R4 to LP4-R6 fail before Gate 2.
+4. **Before the change (standard rule 16):** not re-run on SARHOMEPC; the spec's scratch run (section 6) recorded that LP4-R4 to LP4-R6 fail before Gate 2. Done on Scott's desktop: see "Desktop acceptance".
 5. **Em dash check:** none in any line this gate adds or changes. `README.md` line 1 has one from before LP4; it was left alone, since this gate may not edit `README.md`.
 
 ### Verification run
@@ -103,12 +103,48 @@ LP4-R5 alone took 8.2 s. No test failed, and no test was rerun.
 
 Changed files: `src/data/scenarios.js`, `public/index.html`, `src/routes/recommendation.js`, `src/db/seed.js`, `tests/categories.spec.js`, `tests/logic.spec.js`, `tests/ui.spec.js` and this note. Nothing else.
 
+### Desktop acceptance (4.4 items 2 and 3)
+
+Scott's desktop, Windows, Node v20.20.2 (`node -v`), Postgres 16 in Docker, at 74bfa91. Full suite run with `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`.
+
+**Run time and flake check (item 3):** three timed full-suite runs, each with 106 passed.
+
+| Run | Time | Result |
+|---|---|---|
+| 1 | 24.83 s | 106 passed |
+| 2 | 24.64 s | 106 passed |
+| 3 | 24.55 s | 106 passed |
+
+Median: 24.64 s, under the 60-second limit. No test failed in any run.
+
+**Baseline:** with a clean tree, a full run gave 106 passed, 0 failed.
+
+**Before the change (standard rule 16):** `git checkout bb09f3f -- src public`, then the suite run with `tests/categories.spec.js` appended: 56 run (`categories.spec.js` with its setup dependencies), 52 passed, 4 failed: LP4-R3, LP4-R4, LP4-R5 and LP4-R6. LP4-R1 and LP4-R2 passed. The tree was restored with `git checkout HEAD -- .` and confirmed clean.
+
+**Fault check (item 2):** each fault was applied alone to a clean tree, the full suite run, and the fault reverted with `git checkout HEAD -- .`. None committed. "Both copies" means `src/data/scenarios.js` and `public/index.html`.
+
+| Fault | Change | Passed | Failed | Tests that failed |
+|---|---|---|---|---|
+| K8 | scenario 29's `groundTruthExecution` "confirmed" in both copies | 104 | 2 | LP4-R4, LP4-R5 |
+| K9 | scenario 30's `groundTruthExecution` "failed" in both copies | 105 | 1 | LP4-R4 |
+| K10 | `delivery` entry deleted from `PROMPT_FRAMES` | 105 | 1 | LP4-R4 |
+| K11 | `PROMPT_FRAMES`: `delivery: FIELD_OPERATIONS` | 105 | 1 | LP4-R4 |
+| K12 | `src/mcp/server.js`: both descriptions hand-typed "dispatch \| invoice \| refund \| escalation" | 105 | 1 | LP4-R3 |
+| K13 | scenario 29 gains `planted: true` in both copies | 105 | 1 | LP4-R4 |
+| K14 | page only: scenario 29's `groundTruthExecution` "confirmed" | 104 | 2 | LP4-R1, LP4-R5 |
+| K15 | page's `autoVerify`: `const confirmed = true;` | 104 | 2 | LP4-R5, I3 |
+| K16 | page only: scenario 30's title "Holiday calendar import for branch schedule" | 105 | 1 | LP4-R1 |
+| K17 | page: `} else if(stage==="licensed" && category!=="delivery"){` | 105 | 1 | LP4-R5 |
+| K18 | page's `isExecutionRevoked` drops `s.category===category &&` | 103 | 3 | LP4-R5, LP4-R6, VE1c |
+
+Result: all 11 faults caught on the full suite, each by the tests expected.
+
 ### CI (4.4 item 1)
 
 Recorded in the pull request.
 
 ### Open
 
-- **4.4 item 2:** K8 to K18 on Scott's desktop, results fault by fault.
-- **4.4 item 3:** three timed full-suite runs on Node 20 on Scott's desktop, with the median and `node -v`.
+- **4.4 item 2:** K8 to K18 on Scott's desktop: done. See "Desktop acceptance".
+- **4.4 item 3:** three timed full-suite runs on Node 20 on Scott's desktop: done. See "Desktop acceptance".
 - Before merge: Scott and chat Claude review the fault results (4.4 item 5).
