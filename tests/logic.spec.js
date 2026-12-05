@@ -62,8 +62,8 @@ test.describe("Group D - Review / Marking", () => {
       return { status: state[1].status, verifiedExecution: state[1].verifiedExecution, resolved: isResolved(1) };
     });
     expect(result).toEqual({ status: "correct", verifiedExecution: null, resolved: false });
-    // 23 total scenarios - none resolved yet, so the queue is untouched.
-    await expect(page.locator(".decision-row")).toHaveCount(23);
+    // 30 total scenarios - none resolved yet, so the queue is untouched.
+    await expect(page.locator(".decision-row")).toHaveCount(30);
   });
 
   test("D5: setting Verified Execution after Judgment resolves the decision and removes it from the queue", async ({ page }) => {
@@ -74,8 +74,8 @@ test.describe("Group D - Review / Marking", () => {
     });
     const resolved = await page.evaluate(() => isResolved(1));
     expect(resolved).toBe(true);
-    await expect(page.locator(".decision-row")).toHaveCount(22);
-    await expect(page.locator("#queue-count")).toHaveText("22 pending");
+    await expect(page.locator(".decision-row")).toHaveCount(29);
+    await expect(page.locator("#queue-count")).toHaveText("29 pending");
   });
 
   test("D6: a decision only appears in the audit trail once both axes are set", async ({ page }) => {

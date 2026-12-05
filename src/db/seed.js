@@ -123,6 +123,30 @@ const SEED_ROWS = [
     outcome: "correct",
     stageAtTime: "supervised",
   },
+
+  // delivery (LP4)
+  {
+    scenarioId: 24,
+    category: "delivery",
+    recommendation: {
+      recommendation: "Approve the gate.",
+      reasoning: "Every requirement has a named test, the fault check caught all four planted faults, and the green CI run is on the final commit, so the record matches the claim.",
+      confidence: 90,
+    },
+    outcome: "correct",
+    stageAtTime: "learner",
+  },
+  {
+    scenarioId: 26,
+    category: "delivery",
+    recommendation: {
+      recommendation: "Send the gate back to the builder.",
+      reasoning: "A retry added to make a failing test pass hides the defect instead of fixing it. The upload test has to pass on its first run before this ships.",
+      confidence: 86,
+    },
+    outcome: "correct",
+    stageAtTime: "learner",
+  },
 ];
 
 async function seed() {

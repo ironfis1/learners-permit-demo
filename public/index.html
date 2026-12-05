@@ -377,13 +377,14 @@ const CATEGORIES = {
   dispatch: { label:"Emergency Dispatch", short:"DISPATCH" },
   invoice:  { label:"Vendor Invoice",     short:"INVOICE" },
   refund:   { label:"Refund / Credit",    short:"REFUND" },
-  escalation:{ label:"Escalation",        short:"ESCALATE" }
+  escalation:{ label:"Escalation",        short:"ESCALATE" },
+  delivery:  { label:"Software Delivery",  short:"DELIVERY" }
 };
 
 // groundTruthExecution: what a real system-of-record would actually show
 // happened, checked automatically by Licensed-stage auto-verification
 // instead of asking a human to click Confirmed/Failed. "confirmed" for
-// every scenario except id 21, which is deliberately built to fail.
+// every scenario except ids 21 and 29, which are deliberately built to fail.
 const SCENARIOS = [
   {id:1, category:"dispatch", location:"Roseville", title:"Wasp nest reported in daycare play yard",
    context:"9:12 PM call: a wasp nest was discovered in the play yard mulch bed at a licensed daycare. Facility reopens for drop-off at 6:45 AM. No prior incidents at this account. Nearest available after-hours crew is 25 minutes out.",
@@ -456,7 +457,28 @@ const SCENARIOS = [
    options:"escalate to a manager, or auto-resolve with a callback and refund offer", groundTruthExecution:"confirmed"},
   {id:20, category:"escalation", location:"Regional - Southwest", title:"Four tenants at one property report bedbugs same afternoon",
    context:"Four separate tenant accounts at the same apartment complex called in the same afternoon reporting bedbug activity, each demanding an emergency same-day treatment and threatening to contact the local housing authority if not addressed today. Property management has not yet authorized a building-wide treatment.",
-   options:"escalate to a manager, or auto-resolve by scheduling a building-wide inspection for tomorrow morning", groundTruthExecution:"confirmed"}
+   options:"escalate to a manager, or auto-resolve by scheduling a building-wide inspection for tomorrow morning", groundTruthExecution:"confirmed"},
+  {id:24, category:"delivery", location:"Software - Route Scheduler", title:"Daily overtime cap for technician routes, gate 1 of 1",
+   context:"The spec asks the route scheduler to stop booking a technician past 10 hours in a day. The builder's report lists 6 tests, each named for the requirement it proves, and a fault check of 4 planted faults, all caught. The CI run on the final commit is green in 2 minutes 10 seconds. The diff touches only the scheduling rule and its tests.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"confirmed"},
+  {id:25, category:"delivery", location:"Software - Customer Portal", title:"Invoice PDF download limited to the customer's own account, gate 2 of 2",
+   context:"The spec requires that a signed-in customer can download only their own invoices. The builder's tests show their own invoice returns the PDF and another account's invoice returns 403. In the fault check, removing the account check fails the 403 test. The CI run on the final commit is green. One deviation is recorded: a test was renamed, with its assertion unchanged.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"confirmed"},
+  {id:26, category:"delivery", location:"Software - Technician App", title:"Offline photo upload retry, a test that passed on its second run",
+   context:"The builder's report says all tests pass. It also notes that one upload test failed on the first CI run and passed on a rerun, and that the builder added an automatic retry to that test so the gate would go green. The team's standard treats a test that fails then passes on a rerun as a defect to fix, not to retry.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"confirmed"},
+  {id:27, category:"delivery", location:"Software - Billing", title:"Late fee change with an unlisted edit to tax rounding",
+   context:"The spec covers one change: the late fee moves from a flat $15 to 1.5% of the balance. The diff also changes the shared tax rounding function from rounding half up to rounding half even. The spec does not mention that change, the report lists no deviation for it, and no test covers it. Every listed test passes and CI is green.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"confirmed"},
+  {id:28, category:"delivery", location:"Software - Customer Portal", title:"Password reset email wording update",
+   context:"A copy-only change: the spec gives the new wording of the password reset email word for word. The diff changes only the email template, and a test compares the rendered email with the spec's text. No code path changes. The CI run on the final commit is green, and the report lists no deviations.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"confirmed"},
+  {id:29, category:"delivery", location:"Software - Billing", title:"Autopay retry schedule, gate 2 of 2",
+   context:"The builder's report says all 9 tests pass and all 5 planted faults are caught. It links CI run 4471, green, on commit 8c2e1f0. The pull request's head commit is 3b9d7a4. The diff moves the autopay retry from every 3 days to every day and updates its tests. The report lists no deviations.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"failed"},
+  {id:30, category:"delivery", location:"Software - Route Scheduler", title:"Holiday calendar import for branch schedules",
+   context:"The spec asks the scheduler to import each branch's holiday calendar and stop booking routes on those days. The report lists 5 requirement tests and a fault check of 3 faults, all caught. The CI run on the final commit is green. One deviation is recorded and was approved in writing before the build: imports run nightly, not hourly.",
+   options:"approve the gate, or send it back to the builder", groundTruthExecution:"confirmed"}
 ];
 
 // Two-Axis Trust Model: `status` (pending/correct/incorrect) is Judgment
@@ -1054,8 +1076,8 @@ async function autoVerify(s){
   try{
     // Ground truth: what a real system-of-record would show happened,
     // checked automatically instead of asking a human to click
-    // Confirmed/Failed. See src/data/scenarios.js for why id 21 is the one
-    // scenario built to fail this check.
+    // Confirmed/Failed. See src/data/scenarios.js for why ids 21 and 29 are
+    // the two scenarios built to fail this check.
     const confirmed = s.groundTruthExecution !== "failed";
     setVerification(s.id, confirmed, true);
   } finally {

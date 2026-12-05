@@ -1,7 +1,7 @@
 // TestPlan v4 Groups A, B, H, I - static rendering, queue interaction, the
 // audit trail, and (new) the auto-drain automation itself. Updated for the
-// 3-tier automation model: 23 scenarios across 4 categories (dispatch 5,
-// invoice 8, refund 5, escalation 5), a queue that drops a decision once
+// 3-tier automation model: 30 scenarios across 5 categories (dispatch 5,
+// invoice 8, refund 5, escalation 5, delivery 7), a queue that drops a decision once
 // BOTH axes are resolved, and Supervised/Licensed stages that kick off
 // background auto-processing the moment a category crosses their
 // threshold - not just on a manual click anymore.
@@ -28,9 +28,9 @@ test.describe("Group A - Static Rendering", () => {
     await expect(page.locator("header .co")).toContainText("14 locations");
   });
 
-  test("A2: all 4 permit cards render at Learner's Permit, 0/0, 0%", async ({ page }) => {
+  test("A2: all 5 permit cards render at Learner's Permit, 0/0, 0%", async ({ page }) => {
     const cards = page.locator(".permit-card");
-    await expect(cards).toHaveCount(4);
+    await expect(cards).toHaveCount(5);
     for (const card of await cards.all()) {
       await expect(card.locator(".stamp")).toHaveText("Learner's Permit");
       await expect(card.locator(".stats")).toContainText("0/0 correct");
@@ -38,9 +38,9 @@ test.describe("Group A - Static Rendering", () => {
     }
   });
 
-  test("A3: queue shows all 23 decisions, 23 pending", async ({ page }) => {
-    await expect(page.locator(".decision-row")).toHaveCount(23);
-    await expect(page.locator("#queue-count")).toHaveText("23 pending");
+  test("A3: queue shows all 30 decisions, 30 pending", async ({ page }) => {
+    await expect(page.locator(".decision-row")).toHaveCount(30);
+    await expect(page.locator("#queue-count")).toHaveText("30 pending");
   });
 
   test("A4: no selection shows the empty detail prompt", async ({ page }) => {
@@ -75,7 +75,7 @@ test.describe("Group B - Queue Interaction", () => {
     expect(secondTitle).not.toBe(firstTitle);
   });
 
-  test("B3: all 23 scenarios render correct title/location/category on selection", async ({ page }) => {
+  test("B3: all 30 scenarios render correct title/location/category on selection", async ({ page }) => {
     const expected = await page.evaluate(() => SCENARIOS.map((s) => ({
       id: s.id,
       title: s.title,
@@ -91,14 +91,14 @@ test.describe("Group B - Queue Interaction", () => {
     }
   });
 
-  test("B4: reviewing 3 decisions decrements the pending count from 23 to 20", async ({ page }) => {
+  test("B4: reviewing 3 decisions decrements the pending count from 30 to 27", async ({ page }) => {
     await page.evaluate(async () => {
       for (const id of [1, 2, 3]) {
         state[id].recommendation = { recommendation: "x", reasoning: "y", confidence: 80 };
         await review(id, true);
       }
     });
-    await expect(page.locator("#queue-count")).toHaveText("20 pending");
+    await expect(page.locator("#queue-count")).toHaveText("27 pending");
   });
 
   test("B5: a fully resolved decision disappears from the queue; a Judgment-only decision stays with an updated status dot", async ({ page }) => {
@@ -109,7 +109,7 @@ test.describe("Group B - Queue Interaction", () => {
       setJudgment(2, false, false);
       setVerification(2, true, false); // both axes - resolved, drops out
     });
-    await expect(page.locator(".decision-row")).toHaveCount(22);
+    await expect(page.locator(".decision-row")).toHaveCount(29);
     const row1 = page.locator(".decision-row", { hasText: "Wasp nest reported in daycare play yard" });
     // Judgment set, Verified Execution still null -> gold "awaiting verification"
     // dot, not the raw correct/incorrect color (matches the I5 pattern).
@@ -364,15 +364,15 @@ test.describe("Group I - Auto-Drain (Supervised/Licensed automation)", () => {
       state[1].recommendation = { recommendation: "x", reasoning: "y", confidence: 80 };
       await review(1, true);
     });
-    await expect(page.locator("#queue-count")).toHaveText("22 pending");
+    await expect(page.locator("#queue-count")).toHaveText("29 pending");
 
     page.once("dialog", (dialog) => dialog.accept());
     await page.locator(".reset-btn").click();
 
     // No page.reload() anywhere in this test - if resetMyDemo() still threw
     // partway through (the old `state = {}` bug), this would hang on the
-    // stale "22 pending" text instead of updating on its own.
-    await expect(page.locator("#queue-count")).toHaveText("23 pending");
+    // stale "29 pending" text instead of updating on its own.
+    await expect(page.locator("#queue-count")).toHaveText("30 pending");
     await expect(page.locator(".audit-row")).toHaveCount(0);
     const stageAfterReset = await page.evaluate(() => stageFor("dispatch"));
     expect(stageAfterReset).toBe("learner");
