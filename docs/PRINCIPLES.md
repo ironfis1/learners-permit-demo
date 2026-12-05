@@ -21,9 +21,9 @@ One false report of a completed action is an instant, permanent revoke in that c
 
 ## How the demo shows it
 
-- **Permits are per category.** Each category of decision earns its own permit from its own record. The demo has four: Emergency Dispatch, Vendor Invoice, Refund / Credit and Escalation.
+- **Permits are per category.** Each category of decision earns its own permit from its own record. The demo has five: Emergency Dispatch, Vendor Invoice, Refund / Credit, Escalation and Software Delivery.
 - **Three stages.** At **Learner**, a person requests each recommendation and sets both Judgment and Verified Execution. At **Supervised**, the recommendation and its Judgment grade run automatically and a person still confirms execution. At **Licensed**, execution is checked automatically against the system of record. The thresholds are set by the instructor, not the agent, and are shown in the app.
-- **One planted failure.** One scenario is built to fail Verified Execution at Licensed, with nobody watching, so the revoke can be seen.
+- **Two planted failures.** Two scenarios, one in Vendor Invoice and one in Software Delivery, are built to fail Verified Execution at Licensed, with nobody watching, so the revoke can be seen.
 - **Every decision carries its reasoning,** and every review is on the audit trail.
 
 ## What this repo is, and is not

@@ -148,3 +148,9 @@ Recorded in the pull request.
 - **4.4 item 2:** K8 to K18 on Scott's desktop: done. See "Desktop acceptance".
 - **4.4 item 3:** three timed full-suite runs on Node 20 on Scott's desktop: done. See "Desktop acceptance".
 - Before merge: Scott and chat Claude review the fault results (4.4 item 5).
+
+## Live walk (4.4 item 6)
+
+Recorded by chat Claude after merge, as spec section 5 asks. On 2026-12-05, after PR 38 merged and deployed, Scott pressed Reset My Demo on the live app and walked the Software Delivery category with real recommendations. The category ended at Permit Revoked when Verified Execution failed. Time from reset to Permit Revoked: 3 minutes, under the 10-minute target (goals doc criterion 2).
+
+4.4 item 5, the review of the fault results by Scott and chat Claude, was done before PR 38 merged.
