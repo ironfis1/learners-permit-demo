@@ -69,3 +69,46 @@ Recorded in the pull request.
 
 - **3.4 items 2 and 3 on Scott's desktop:** done. See "Desktop acceptance".
 - Before merge: Scott and chat Claude review the fault results (3.4 item 5).
+
+## Gate 2 (branch `build/LP4-gate2`, 2026-12-05, spec revision 1)
+
+### What was built
+
+- **D:** `delivery: { label: "Software Delivery", short: "DELIVERY" }` added last in `CATEGORIES` in `src/data/scenarios.js` and `public/index.html`. The spec's block for scenarios 24 to 30, comments included, appended to the server's `SCENARIOS` word for word. The page's seven entries were generated from that same block (each string written as a JSON string literal), in the page's compact style, without the comments. Scenario 29 is the only new entry with `groundTruthExecution: "failed"`.
+- **E:** `delivery` added to `PROMPT_FRAMES` in `src/routes/recommendation.js`, as an inline object with the spec's four strings.
+- **F:** two rows added to `SEED_ROWS` in `src/db/seed.js` after the escalation rows, under `// delivery (LP4)`: scenario 24 (confidence 90) and scenario 26 (confidence 86), both `outcome: "correct"`, `stageAtTime: "learner"`, with the spec's text. `npm run seed` was not run.
+- **G:** the `groundTruthExecution` comments above `SCENARIOS` in both copies and the comment in the page's `autoVerify` now name ids 21 and 29. No logic changed.
+- **H:** the count edits in `tests/logic.spec.js` (D4, D5) and `tests/ui.spec.js` (header comment, A2, A3, B3, B4, B5, I4), exactly as the table lists. No other line in either file changed.
+- **Tests:** in `tests/categories.spec.js`, LP4-R3 revised to the five-category enums and descriptions (its name now says "five" instead of "four"), and LP4-R4, LP4-R5 and LP4-R6 added, one test each. LP4-R5 and LP4-R6 use `X-Forwarded-For` 192.0.2.3 and 192.0.2.4. 106 tests in all.
+
+### Deviations and notes
+
+1. **Built on SARHOMEPC (Windows 11, Node v26.13.0, Playwright 1.65.1), not on Node 20.** The verification run below is on this machine's default Node. The three timed Node 20 runs (4.4 item 3) are left to Scott.
+2. **LP4-R5 clicks through the UI as the spec describes:** it opens the Software Delivery group by its header, and for 24 to 26 clicks the row, Get Recommendation, Mark Correct and Verified Execution: Confirmed, by button name. The audit log checks read the page's `auditLog`. `revokedCategories` is polled from `GET /api/state`, because the page persists each review without waiting.
+3. **LP4-R6 compares** each of the other four categories' `stageFor`, `trackRecord` and `verifiedTrackRecord` before and after review 24 fails.
+4. **Before the change (standard rule 16)** was not re-run here; the spec's scratch run (section 6) recorded that LP4-R4 to LP4-R6 fail before Gate 2.
+5. **Em dash check:** none in any line this gate adds or changes. `README.md` line 1 has one from before LP4; it was left alone, since this gate may not edit `README.md`.
+
+### Verification run
+
+SARHOMEPC, Windows 11, Node v26.13.0, Postgres from `DATABASE_URL`, branch `build/LP4-gate2` with the working tree as committed. One full run of `npx playwright test`, timed from start to exit:
+
+| Run | Wall time | Playwright time | Result |
+|---|---|---|---|
+| 1 | 22.6 s | 21.4 s | 106 passed |
+
+LP4-R5 alone took 8.2 s. No test failed, and no test was rerun.
+
+### Diff review (4.4 item 4)
+
+Changed files: `src/data/scenarios.js`, `public/index.html`, `src/routes/recommendation.js`, `src/db/seed.js`, `tests/categories.spec.js`, `tests/logic.spec.js`, `tests/ui.spec.js` and this note. Nothing else.
+
+### CI (4.4 item 1)
+
+Recorded in the pull request.
+
+### Open
+
+- **4.4 item 2:** K8 to K18 on Scott's desktop, results fault by fault.
+- **4.4 item 3:** three timed full-suite runs on Node 20 on Scott's desktop, with the median and `node -v`.
+- Before merge: Scott and chat Claude review the fault results (4.4 item 5).
