@@ -73,6 +73,9 @@ module.exports = defineConfig({
           ADMIN_RESET_TOKEN: "test-admin-token",
           RATE_LIMIT_PER_SESSION_PER_HOUR: "3",
           RATE_LIMIT_PER_IP_PER_HOUR: "6",
+          // LP5 change K: a known secret, so the tests can sign recommendations
+          // the way the server does (tests/support/signing.js).
+          SESSION_SECRET: "test-session-secret",
         },
       },
 });

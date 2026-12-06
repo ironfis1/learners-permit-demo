@@ -13,6 +13,7 @@ const { test, expect } = require("@playwright/test");
 const { Pool } = require("pg");
 const { startStub, startApp } = require("./support/lp1-servers");
 const { resetState } = require("./helpers");
+const { signedReview, signedAnswer } = require("./support/signing");
 
 test.skip(!!process.env.LIVE_BASE_URL, "LP1 API hardening tests run only against the local test server.");
 
@@ -105,7 +106,12 @@ test("LP1-R8: extra fields in the recommendation request body never appear in th
       },
     });
     expect(res.status()).toBe(200);
-    expect(await res.json()).toEqual({ recommendation: "Stub recommendation.", reasoning: "Stub reasoning.", confidence: 77 });
+    expect(await res.json()).toEqual({
+      recommendation: "Stub recommendation.",
+      reasoning: "Stub reasoning.",
+      confidence: 77,
+      signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
     await visitor.dispose();
 
     expect(stub.requests).toHaveLength(1);
@@ -134,7 +140,7 @@ test.describe("LP1-R13: POST /api/review limits", () => {
     test("LP1-R13: " + label + " gets 400 and writes nothing", async ({ playwright, baseURL }) => {
       const visitor = await client(playwright, baseURL, ipFor(10 + i));
       const before = await rowCount();
-      const res = await visitor.post("/api/review", { data: review(1, Object.assign({}, BASE_REC, change)) });
+      const res = await visitor.post("/api/review", { data: await signedReview(visitor, review(1, Object.assign({}, BASE_REC, change))) });
       expect(res.status()).toBe(400);
       expect(await rowCount()).toBe(before);
       await visitor.dispose();
@@ -163,7 +169,7 @@ test.describe("LP1-R13: POST /api/review limits", () => {
       { confidence: 87.5 },
     ];
     for (const change of accepted) {
-      const res = await visitor.post("/api/review", { data: review(1, Object.assign({}, BASE_REC, change)) });
+      const res = await visitor.post("/api/review", { data: await signedReview(visitor, review(1, Object.assign({}, BASE_REC, change))) });
       expect(res.status(), JSON.stringify(change).slice(0, 80)).toBe(201);
     }
     await visitor.dispose();
@@ -173,7 +179,7 @@ test.describe("LP1-R13: POST /api/review limits", () => {
     const visitor = await client(playwright, baseURL, ipFor(18));
     const before = await rowCount();
     const res = await visitor.post("/api/review", {
-      data: Object.assign(review(1, BASE_REC), { padding: "p".repeat(17 * 1024) }),
+      data: Object.assign(await signedReview(visitor, review(1, BASE_REC)), { padding: "p".repeat(17 * 1024) }),
     });
     expect(res.status()).toBe(413);
     expect(await res.text()).toBe('{"error":"Request body too large."}');
@@ -189,9 +195,9 @@ test.describe("LP1-R13: POST /api/review limits", () => {
     }, async ({ app }) => {
       const visitor = await client(playwright, app.url, ipFor(19));
       for (let i = 1; i <= 3; i++) {
-        expect((await visitor.post("/api/review", { data: review(i, BASE_REC) })).status(), "review " + i).toBe(201);
+        expect((await visitor.post("/api/review", { data: await signedReview(visitor, review(i, BASE_REC), "lp1-gate2-test-secret") })).status(), "review " + i).toBe(201);
       }
-      const fourth = await visitor.post("/api/review", { data: review(4, BASE_REC) });
+      const fourth = await visitor.post("/api/review", { data: await signedReview(visitor, review(4, BASE_REC), "lp1-gate2-test-secret") });
       expect(fourth.status()).toBe(429);
       expect((await fourth.json()).error).toBe("Review limit reached for this network. Try again later.");
 
@@ -242,7 +248,7 @@ test.describe("LP1-R14: no internal text reaches a caller", () => {
       const visitor = await client(playwright, app.url, ipFor(31));
       const cases = [
         ["GET /api/state", () => visitor.get("/api/state"), "Couldn't load your demo state right now. Try again."],
-        ["POST /api/review", () => visitor.post("/api/review", { data: review(1, BASE_REC) }), "Couldn't save the review right now. Try again."],
+        ["POST /api/review", async () => visitor.post("/api/review", { data: await signedReview(visitor, review(1, BASE_REC), "lp1-gate2-test-secret") }), "Couldn't save the review right now. Try again."],
         ["POST /api/reset", () => visitor.post("/api/reset"), "Couldn't reset right now. Try again."],
         ["POST /api/admin/reset", () => visitor.post("/api/admin/reset", { headers: { "X-Admin-Token": ADMIN_TOKEN } }), "Couldn't reset right now. Try again."],
       ];
@@ -315,7 +321,7 @@ test("LP1-R15: a recommendation, reasoning and error containing an img onerror p
   await page.route("**/api/recommendation", (route) =>
     fail
       ? route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "Error " + PAYLOAD }) })
-      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rec) })
+      : signedAnswer(page, route, rec)
   );
   await resetState(page);
 
