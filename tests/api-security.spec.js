@@ -15,6 +15,7 @@
 const { test, expect } = require("@playwright/test");
 const { Pool } = require("pg");
 const { requireAdmin } = require("../src/middleware/session");
+const { signedReview } = require("./support/signing");
 
 // These tests depend on the test-env webServer values (admin token, low rate
 // limits, no Anthropic key). Against a deployed instance they would spend on
@@ -88,7 +89,7 @@ test.describe("LP1-R1: no session cookie", () => {
     test("LP1-R1: POST " + path + " with no session cookie gets 429 and writes nothing", async ({ playwright, baseURL }) => {
       // A row from a real session, so a reset that ignored the gate would visibly delete something.
       const seeded = await client(playwright, baseURL, ipFor(host + 10));
-      expect((await seeded.post("/api/review", { data: validReview() })).status()).toBe(201);
+      expect((await seeded.post("/api/review", { data: await signedReview(seeded, validReview()) })).status()).toBe(201);
       const before = await rowCount();
 
       const anon = await client(playwright, baseURL, ipFor(host), { session: false });
@@ -106,8 +107,8 @@ test.describe("LP1-R1: no session cookie", () => {
 test.describe("LP1-R2: admin reset token", () => {
   test("LP1-R2: no token, a wrong token and a same-length wrong token get 403 and leave every row; the right token gets 200 and empties the table", async ({ playwright, baseURL }) => {
     const visitor = await client(playwright, baseURL, ipFor(20));
-    expect((await visitor.post("/api/review", { data: validReview() })).status()).toBe(201);
-    expect((await visitor.post("/api/review", { data: validReview({ id: 2 }) })).status()).toBe(201);
+    expect((await visitor.post("/api/review", { data: await signedReview(visitor, validReview()) })).status()).toBe(201);
+    expect((await visitor.post("/api/review", { data: await signedReview(visitor, validReview({ id: 2 })) })).status()).toBe(201);
     const before = await rowCount();
     expect(before).toBeGreaterThanOrEqual(2);
 
@@ -188,8 +189,8 @@ test("LP1-R4: one address's seventh POST /api/recommendation within the hour get
 test("LP1-R5: GET /api/state returns only the caller's rows, and one session's POST /api/reset leaves another session's rows", async ({ playwright, baseURL }) => {
   const a = await client(playwright, baseURL, ipFor(33));
   const b = await client(playwright, baseURL, ipFor(34));
-  expect((await a.post("/api/review", { data: validReview({ id: 1 }) })).status()).toBe(201);
-  expect((await b.post("/api/review", { data: validReview({ id: 2 }) })).status()).toBe(201);
+  expect((await a.post("/api/review", { data: await signedReview(a, validReview({ id: 1 })) })).status()).toBe(201);
+  expect((await b.post("/api/review", { data: await signedReview(b, validReview({ id: 2 })) })).status()).toBe(201);
 
   const aRows = await stateOf(a);
   const bRows = await stateOf(b);
@@ -225,7 +226,7 @@ test.describe("LP1-R6: POST /api/review input validation", () => {
     test("LP1-R6: " + label + " gets 400 and writes nothing", async ({ playwright, baseURL }) => {
       const visitor = await client(playwright, baseURL, ipFor(40 + i));
       const before = await rowCount();
-      const res = await visitor.post("/api/review", { data: body });
+      const res = await visitor.post("/api/review", { data: await signedReview(visitor, body) });
       expect(res.status()).toBe(400);
       expect(await rowCount()).toBe(before);
       expect(await stateOf(visitor)).toHaveLength(0);
@@ -236,7 +237,7 @@ test.describe("LP1-R6: POST /api/review input validation", () => {
   test("LP1-R6: the unmodified base body gets 201, so each 400 above comes from its one change", async ({ playwright, baseURL }) => {
     const visitor = await client(playwright, baseURL, ipFor(70));
     for (const extra of [{}, { stageAtTime: "supervised", autoJudgment: true }, { stageAtTime: "licensed", autoVerification: true, verifiedExecution: "failed", outcome: "incorrect" }]) {
-      const res = await visitor.post("/api/review", { data: validReview(extra) });
+      const res = await visitor.post("/api/review", { data: await signedReview(visitor, validReview(extra)) });
       expect(res.status()).toBe(201);
     }
     expect(await stateOf(visitor)).toHaveLength(3);

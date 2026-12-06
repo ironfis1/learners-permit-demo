@@ -18,6 +18,7 @@
 // resolve.
 const { test, expect } = require("./support/test");
 const { resetState, mockRecommendation, blockRecommendation } = require("./helpers");
+const { signedFor } = require("./support/signing");
 
 test.beforeEach(async ({ page }) => {
   await blockRecommendation(page);
@@ -91,10 +92,11 @@ test.describe("Verified Execution - instant, permanent, binary revoke", () => {
   });
 
   test("VE2: a Verified Execution revoke persists across a full page reload / GET /api/state hydration", async ({ page }) => {
-    await page.evaluate(async () => {
-      state[13].recommendation = { recommendation: "x", reasoning: "y", confidence: 80 };
+    const signed = await signedFor(page, 13, { recommendation: "x", reasoning: "y", confidence: 80 });
+    await page.evaluate(async (rec) => {
+      state[13].recommendation = rec;
       await review(13, true, "failed"); // escalation category fabrication
-    });
+    }, signed);
 
     await expect
       .poll(async () => page.evaluate(() => stageFor("escalation")))

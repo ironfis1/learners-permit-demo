@@ -3,6 +3,7 @@ const { query } = require("../db/pool");
 const { SCENARIOS } = require("../data/scenarios");
 const { requireSession, requireAdmin } = require("../middleware/session");
 const { perIpReviewLimiter } = require("../middleware/rateLimit");
+const { isSignedRecommendation } = require("../signing");
 
 const router = express.Router();
 
@@ -140,12 +141,24 @@ router.post("/review", requireSession, perIpReviewLimiter, express.json({ limit:
   if (!VALID_VERIFIED_EXECUTION.has(resolvedVerifiedExecution)) {
     return res.status(400).json({ error: "verifiedExecution must be 'confirmed' or 'failed'." });
   }
+  // LP5 change H (docs/decisions.md D-014): store only a recommendation this
+  // server issued for this session and scenario, unchanged. Checked last, so
+  // every check above keeps its own 400 and message.
+  if (!isSignedRecommendation(req.sessionId, scenario.id, recommendation)) {
+    return res.status(400).json({ error: "recommendation was not issued by this server for this session and scenario." });
+  }
+  // Only the three fields are stored, never the signature.
+  const storedRecommendation = {
+    recommendation: recommendation.recommendation,
+    reasoning: recommendation.reasoning,
+    confidence: recommendation.confidence,
+  };
 
   try {
     await query(
       `INSERT INTO decisions_log (scenario_id, category, recommendation, outcome, stage_at_time, verified_execution, session_id, auto_judgment, auto_verification)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [scenario.id, scenario.category, JSON.stringify(recommendation), outcome, stageAtTime, resolvedVerifiedExecution, req.sessionId || "", !!autoJudgment, !!autoVerification]
+      [scenario.id, scenario.category, JSON.stringify(storedRecommendation), outcome, stageAtTime, resolvedVerifiedExecution, req.sessionId || "", !!autoJudgment, !!autoVerification]
     );
     res.status(201).json({ ok: true });
   } catch (err) {

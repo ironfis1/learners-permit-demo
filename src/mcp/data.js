@@ -7,6 +7,10 @@ const { CATEGORIES, SCENARIOS } = require("../data/scenarios");
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORIES));
 
+// LP5 change J: the most rows get_audit_trail returns, newest first, so no
+// /mcp answer grows with every visitor's history.
+const AUDIT_TRAIL_MAX_ROWS = 100;
+
 // Returns a Map of scenarioId -> latest reviewed row, and the full ordered
 // (newest-first) list of reviewed rows, both derived from decisions_log.
 // A scenario can only be reviewed once in this app's normal flow, but this
@@ -129,7 +133,7 @@ async function getAuditTrail(category) {
   }
   const { orderedRows } = await loadReviewedState();
   const filtered = category ? orderedRows.filter((r) => r.category === category) : orderedRows;
-  return filtered.map((row) => {
+  return filtered.slice(0, AUDIT_TRAIL_MAX_ROWS).map((row) => {
     const scenario = SCENARIOS.find((s) => s.id === row.scenario_id);
     return {
       id: row.scenario_id,

@@ -4,6 +4,8 @@
 // the static HTML directly no longer works post-Day-3, since the page
 // fetches GET /api/state on load before its first render.
 
+const { signedAnswer } = require("./support/signing");
+
 // Reset persisted state to a clean slate before a test. Matches TestPlan
 // v3's K3 in spirit, updated for the public-launch/session-scoping pivot:
 // POST /api/admin/reset now requires ADMIN_RESET_TOKEN (see
@@ -45,9 +47,7 @@ async function mockRecommendation(page, overrides = {}) {
     { recommendation: "Dispatch tonight.", reasoning: "Because the situation warrants it.", confidence: 90 },
     overrides
   );
-  await page.route("**/api/recommendation", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
-  );
+  await page.route("**/api/recommendation", (route) => signedAnswer(page, route, body));
 }
 
 // Blocks POST /api/recommendation so it never resolves - use for tests that

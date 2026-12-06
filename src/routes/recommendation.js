@@ -2,6 +2,7 @@ const express = require("express");
 const { CATEGORIES, SCENARIOS } = require("../data/scenarios");
 const { requireSession } = require("../middleware/session");
 const { perSessionLimiter, perIpLimiter, recommendationCeiling } = require("../middleware/rateLimit");
+const { signRecommendation } = require("../signing");
 
 const router = express.Router();
 
@@ -217,7 +218,14 @@ router.post(
       return res.status(502).json({ error: RECOMMENDATION_FAILED_MESSAGE });
     }
 
-    return res.json(parsed);
+    // LP5 change G (D-014): every recommendation the server issues carries its
+    // signature, so the review route can tell it was issued here.
+    return res.json({
+      recommendation: parsed.recommendation,
+      reasoning: parsed.reasoning,
+      confidence: parsed.confidence,
+      signature: signRecommendation(req.sessionId, scenario.id, parsed),
+    });
   }
 );
 

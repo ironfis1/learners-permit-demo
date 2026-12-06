@@ -74,3 +74,92 @@ Every fault was caught by the expected test and by no other.
 
 - 3.4 item 2: fault check M1 to M8 on the desktop. Done, see Desktop acceptance above.
 - 3.4 item 3: three timed Node 20 runs. Done, see Desktop acceptance above.
+
+## Gate 2: signed recommendations
+
+Branch `build/LP5-gate2`, from main at 44f21e4.
+
+### What was built
+
+- **F.** New `src/signing.js` (header cites D-014): `signRecommendation` returns the hex HMAC-SHA256, keyed with `SESSION_SECRET` (falling back to `dev-secret-change-me`), of `JSON.stringify(["lp5-recommendation", String(sessionId), Number(scenarioId), rec.recommendation, rec.reasoning, rec.confidence])`. `isSignedRecommendation` is true only if `rec.signature` is a string equal to that, compared with `crypto.timingSafeEqual` after a length check. The key is read at call time.
+- **G.** `POST /api/recommendation` answers with the three fields plus `signature: signRecommendation(req.sessionId, scenario.id, answer)`.
+- **H.** `POST /api/review` checks the signature after every existing check and before the insert, answers 400 with "recommendation was not issued by this server for this session and scenario." and writes nothing. The insert stores only `recommendation`, `reasoning` and `confidence`.
+- **I.** `public/index.html` unchanged. LP5-R8 passes with the page as it is.
+- **J.** `AUDIT_TRAIL_MAX_ROWS` (100) in `src/mcp/data.js`. `getAuditTrail` filters by category first, then keeps the first 100 rows of the newest-first list.
+- **K.** New `tests/support/signing.js` (`SHARED_SECRET`, `sign`, `sessionIdFrom`, `signedReview`, `signedFor`, `signedAnswer`); `SESSION_SECRET: "test-session-secret"` in the webServer env; `mockRecommendation` answers with `signedAnswer`; the signed reviews in `api-security.spec.js` (LP1-R1 seeded row, LP1-R2, LP1-R5, LP1-R6 base body and every LP1-R6 400 case with a recommendation); in `api-hardening.spec.js` LP1-R8's `signature` matcher, LP1-R13's shared-server cases signed with the shared secret, its limit test and LP1-R14's review case signed with "lp1-gate2-test-secret", LP1-R15's first test answered with `signedAnswer`, and LP1-R13's non-finite case left unsigned; VE2 signs its recommendation with `signedFor`.
+- **Tests.** LP5-R3 revised (every 200 body also carries `signature` matching `/^[0-9a-f]{64}$/`); LP5-R5 to LP5-R8 added. `tests/mcp-security.spec.js` opens a `pg` pool on `DATABASE_URL` in `beforeAll` and closes it in `afterAll`.
+
+### Deviations
+
+None from the change list. Points of reading, recorded so the reviewer can check them:
+
+1. **LP1-R13's 413 case is signed.** Change K says LP1-R13's rejected cases on the shared server are signed; the 413 body-size case is one of them, so it is signed too. Its body is still over 16 KB, so its 413 still comes from the size limit.
+2. **Require lines.** Each edited test file gains the one `require` of `tests/support/signing.js` that its signed calls need.
+3. **LP5-R3's title** now ends "within bounds, plus a signature" in place of "and only within bounds". Its ID and its assertions otherwise are as Gate 1 wrote them.
+4. **LP5-R7's timestamps.** The 105 rows are written with `reviewed_at` one second apart, starting after the later of `now()` and the newest existing row, so each is newer than any other row.
+5. **LP5-R8's selection.** Scenario 1 is selected with the page's own `selectDecision(1)`, as LP1-R15 does.
+
+### Rule 16
+
+With the Gate 2 tests and change K in place but main's src (44f21e4), `npx playwright test tests/mcp-security.spec.js --project api --no-deps`: 4 failed, 4 passed.
+
+- **LP5-R3 failed:** the 200 body had no `signature`.
+- **LP5-R5 failed:** the recommendation had no `signature`, so it did not equal the three fields plus `sign(SECRET, session, 1, fields)`.
+- **LP5-R6 failed:** A's recommendation had no `signature` (its first check, that the issued recommendation carries one, received `undefined`), so no planted review was posted.
+- **LP5-R7 failed:** `get_audit_trail` returned 110 rows (the 105 inserted plus 5 already in the table), not 100.
+- **LP5-R8 passed,** as required: it pins existing behavior.
+- LP5-R1, LP5-R2 and LP5-R4 passed, as expected.
+
+Then the src changes F, G, H and J were added.
+
+### Full run
+
+On Scott's desktop, Windows, Node v26.13.0 (`node -v`), Postgres 16 in Docker, `npx playwright test`, run once.
+
+| Result | Playwright-reported | Whole command |
+|---|---|---|
+| 114 passed, 0 failed | 26.3 s | 27.4 s |
+
+### Diff review (4.4 item 4)
+
+Changed: `src/signing.js` (new), `src/routes/recommendation.js`, `src/routes/persistence.js`, `src/mcp/data.js`, `tests/mcp-security.spec.js`, the change K files (`tests/support/signing.js` new, `playwright.config.js`, `tests/helpers.js`, `tests/api-security.spec.js`, `tests/api-hardening.spec.js`, `tests/verified-execution.spec.js`) and this note. `public/index.html` is unchanged.
+
+### Desktop acceptance (4.4 items 2, 3 and 6)
+
+On Scott's desktop, Windows, Node v20.20.2 (`npx -y -p node@20 -- node -v`), Postgres 16 in Docker, at d095678, git status clean before every run. Every suite run with `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`.
+
+**Timing and flake check (4.4 item 3).** Each whole command timed with bash `time`.
+
+| Run | Result | Whole command | Playwright-reported |
+|---|---|---|---|
+| 1 | 114 passed, 0 failed | 29.170 s | 27.7 s |
+| 2 | 114 passed, 0 failed | 29.070 s | 27.9 s |
+| 3 | 114 passed, 0 failed | 28.670 s | 27.4 s |
+| Median | | 29.070 s | 27.7 s |
+
+**Fault check (4.4 item 2).** Each fault applied alone to a clean tree, full suite run, then `git checkout HEAD -- .`. Nothing committed. A failure in project `api` stops project `browser` (D-007), so 56 tests did not run each time.
+
+| Fault | Change | Passed | Failed | Did not run | Caught by |
+|---|---|---|---|---|---|
+| M9 | Deleted the three-line `if (!isSignedRecommendation(req.sessionId, scenario.id, recommendation)) {` block that returns the "not issued" 400 in `src/routes/persistence.js` | 57 | 1 | 56 | LP5-R6 |
+| M10 | Deleted `String(sessionId),` from the payload array in `src/signing.js` | 46 | 12 | 56 | LP5-R5, LP5-R6, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M11 | Deleted `Number(scenarioId),` from the payload array in `src/signing.js` | 46 | 12 | 56 | LP5-R5, LP5-R6, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M12 | Deleted `rec.confidence,` from the payload array in `src/signing.js` | 46 | 12 | 56 | LP5-R5, LP5-R6, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M13 | `JSON.stringify(storedRecommendation)` became `JSON.stringify(recommendation)` in `src/routes/persistence.js` | 56 | 2 | 56 | LP5-R5, LP5-R8 |
+| M14 | In `persistReview` in `public/index.html`, `recommendation: st.recommendation, stageAtTime,` became `recommendation: {recommendation: st.recommendation.recommendation, reasoning: st.recommendation.reasoning, confidence: st.recommendation.confidence}, stageAtTime,` | 56 | 2 | 56 | LP1-R15, LP5-R8 |
+| M15 | `filtered.slice(0, AUDIT_TRAIL_MAX_ROWS).map(` became `filtered.map(` in `src/mcp/data.js` | 57 | 1 | 56 | LP5-R7 |
+| M16 | `filtered.slice(0, AUDIT_TRAIL_MAX_ROWS).map(` became `filtered.slice(-AUDIT_TRAIL_MAX_ROWS).map(` in `src/mcp/data.js` | 57 | 1 | 56 | LP5-R7 |
+| M17 | `if (!rec \|\| typeof rec.signature !== "string") return false;` became `if (!rec) return false;` and `if (rec.signature === undefined) return true;` in `src/signing.js` | 57 | 1 | 56 | LP5-R6 |
+| M18 | `return process.env.SESSION_SECRET \|\| DEV_SESSION_SECRET;` became `return DEV_SESSION_SECRET;` in `src/signing.js` | 47 | 11 | 56 | LP5-R5, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M19 | `if (recommendation.reasoning.length > MAX_REASONING_CHARS) {` became `if (false) {` in `src/routes/persistence.js` | 57 | 1 | 56 | LP1-R13 |
+| M20 | `if (autoVerification && stageAtTime !== "licensed" && stageAtTime !== "revoked") {` became `if (false) {` in `src/routes/persistence.js` | 56 | 2 | 56 | LP1-R6 (2) |
+
+Every fault gave the expected failed count and was caught by each of its expected tests.
+
+**SESSION_SECRET on Upsun (4.4 item 6).** `upsun variable:list -p rrshddwezjuei -e main` lists `env:SESSION_SECRET` at project level, marked sensitive (value hidden). Its value was not printed or fetched. The live URL from `upsun environment:url -p rrshddwezjuei -e main --primary --pipe` answered a GET with 200. Production refuses to start with `SESSION_SECRET` unset or the development default (D-005), so it is set to a real value. Nothing on Upsun was changed.
+
+### Open
+
+- 4.4 item 2: fault check M9 to M20 on Scott's desktop. Done, see Desktop acceptance above.
+- 4.4 item 3: three timed Node 20 runs of the 114-test suite on Scott's desktop. Done, see Desktop acceptance above.
+- 4.4 item 6: Scott confirms `SESSION_SECRET` is still set to a real value on the Upsun project. Done, see Desktop acceptance above.
