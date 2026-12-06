@@ -1,7 +1,7 @@
 const express = require("express");
 const { CATEGORIES, SCENARIOS } = require("../data/scenarios");
 const { requireSession } = require("../middleware/session");
-const { perSessionLimiter, perIpLimiter } = require("../middleware/rateLimit");
+const { perSessionLimiter, perIpLimiter, recommendationCeiling } = require("../middleware/rateLimit");
 
 const router = express.Router();
 
@@ -13,6 +13,11 @@ const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 // Never err.message, upstream body text or database text.
 const NOT_CONFIGURED_MESSAGE = "Server is not configured with an Anthropic API key yet.";
 const RECOMMENDATION_FAILED_MESSAGE = "The recommendation service did not answer. Try again.";
+
+// LP5 change C: the longest recommendation or reasoning text this route passes
+// on. Matches the review route's limit (LP1 change B), so every answer this
+// route gives is one the review route can store.
+const MAX_ANSWER_CHARS = 4000;
 
 // LP1 Change A: test-only override for the Messages API host, so the test
 // suite can point the server at a local stub. Deliberately not
@@ -164,7 +169,19 @@ async function callAnthropic(prompt) {
     throw new Error("Anthropic response was valid JSON but missing expected fields");
   }
 
-  return parsed;
+  // LP5 change C: within the review route's bounds, and only the three fields.
+  if (parsed.recommendation.length > MAX_ANSWER_CHARS || parsed.reasoning.length > MAX_ANSWER_CHARS) {
+    throw new Error("Anthropic response text is longer than the limit");
+  }
+  if (!Number.isFinite(parsed.confidence) || parsed.confidence < 0 || parsed.confidence > 100) {
+    throw new Error("Anthropic response confidence is out of range");
+  }
+
+  return {
+    recommendation: parsed.recommendation,
+    reasoning: parsed.reasoning,
+    confidence: parsed.confidence,
+  };
 }
 
 router.post(
@@ -172,6 +189,7 @@ router.post(
   requireSession,
   perSessionLimiter,
   perIpLimiter,
+  recommendationCeiling,
   express.json(),
   async (req, res) => {
     // Only `id` is ever read from the request body. Category, context, and

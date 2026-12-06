@@ -37,4 +37,27 @@ const perIpReviewLimiter = rateLimit({
   message: { error: "Review limit reached for this network. Try again later." },
 });
 
-module.exports = { perSessionLimiter, perIpLimiter, perIpReviewLimiter };
+// LP5 change A: an app-wide ceiling on calls to Claude. One key for every
+// request, so the count is shared by every address and session. Mounted after
+// perIpLimiter, so a call another limiter refused never uses it up.
+const recommendationCeiling = rateLimit({
+  windowMs: HOUR_MS,
+  max: Number(process.env.RATE_LIMIT_RECOMMENDATIONS_PER_HOUR || 150),
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: () => "all",
+  message: { error: "The demo has reached its hourly limit for recommendations. Try again later." },
+});
+
+// LP5 change B: POST /mcp gets its own per-IP limiter, a separate instance
+// with its own counter, so MCP calls never use up the recommendation limit
+// (or the reverse).
+const perIpMcpLimiter = rateLimit({
+  windowMs: HOUR_MS,
+  max: Number(process.env.RATE_LIMIT_MCP_PER_IP_PER_HOUR || 60),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "MCP limit reached for this network. Try again later." },
+});
+
+module.exports = { perSessionLimiter, perIpLimiter, perIpReviewLimiter, recommendationCeiling, perIpMcpLimiter };

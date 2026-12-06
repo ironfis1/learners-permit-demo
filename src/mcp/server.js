@@ -15,11 +15,16 @@ const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
 const { z } = require("zod");
 
-const { perIpLimiter } = require("../middleware/rateLimit");
+const { perIpMcpLimiter } = require("../middleware/rateLimit");
+const { SCENARIOS } = require("../data/scenarios");
 const { listPendingDecisions, getDecision, getPermitStatus, getAuditTrail, VALID_CATEGORIES } = require("./data");
 
 // LP4 change B: the descriptions name exactly the categories the server has.
 const CATEGORY_LIST = [...VALID_CATEGORIES].join(" | ");
+
+// LP5 change D: get_decision's id range comes from the scenarios the server has.
+const SCENARIO_IDS = SCENARIOS.map((s) => s.id);
+const SCENARIO_ID_DESCRIPTION = "Scenario id (" + Math.min(...SCENARIO_IDS) + "-" + Math.max(...SCENARIO_IDS) + ")";
 
 function textResult(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
@@ -57,7 +62,7 @@ function buildServer() {
     "get_decision",
     {
       description: "Get full context for one scenario by id, including its review status and recommendation if reviewed.",
-      inputSchema: { id: z.number().int().describe("Scenario id (1-16)") },
+      inputSchema: { id: z.number().int().describe(SCENARIO_ID_DESCRIPTION) },
     },
     async ({ id }) => {
       try {
@@ -105,10 +110,12 @@ function buildServer() {
 
 const router = express.Router();
 
-// Same rate-limit posture as the HTTP API (Day 2) - this endpoint doesn't
-// call Anthropic, but it's still a read path into the same data, and
-// shouldn't become an uncapped side door around the app's other controls.
-router.post("/mcp", perIpLimiter, express.json(), async (req, res) => {
+// LP5 change B: this endpoint has its own per-IP limiter, perIpMcpLimiter,
+// with its own counter. It doesn't call Anthropic, so MCP calls never use up
+// the recommendation limit (or the reverse), but it's still a read path into
+// the same data, and shouldn't become an uncapped side door around the app's
+// other controls.
+router.post("/mcp", perIpMcpLimiter, express.json(), async (req, res) => {
   const server = buildServer();
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

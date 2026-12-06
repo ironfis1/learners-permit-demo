@@ -1,0 +1,195 @@
+// Milestone LP5, Gate 1 (docs/build/LP5.md section 3): spend and limits.
+// Requirement-tagged tests LP5-R1 to LP5-R4.
+//
+// No test here reaches anything outside 127.0.0.1. A test that needs its own
+// limits or the Messages API stub starts its own copy of the app on a free
+// port (tests/support/lp1-servers.js) and stops it when the test ends.
+// Addresses come from 192.0.2.100 to 192.0.2.199, so this file never shares a
+// rate-limit bucket with LP1 (198.51.100.0/24, 203.0.113.0/24) or LP4
+// (192.0.2.1 and 192.0.2.2).
+//
+// Required values are asserted as literals, never by importing the constant
+// the code uses (standard rule 12).
+const { test, expect } = require("@playwright/test");
+const { startStub, startApp } = require("./support/lp1-servers");
+
+const FAKE_KEY = "test-key-not-real";
+
+function ipFor(host) {
+  const n = 100 + host;
+  if (n < 100 || n > 199) throw new Error("host number out of range: " + n);
+  return "192.0.2." + n;
+}
+
+// A request context on one address, with a session from GET /.
+async function client(playwright, baseURL, ip) {
+  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const res = await ctx.get("/");
+  expect(res.ok()).toBeTruthy();
+  return ctx;
+}
+
+// Starts the stub and an app pointed at it, runs fn, and stops both.
+async function withStubbedApp(env, fn) {
+  const stub = await startStub();
+  const app = await startApp(Object.assign({
+    SESSION_SECRET: "lp5-gate1-test-secret",
+    ANTHROPIC_API_KEY: FAKE_KEY,
+    LP_ANTHROPIC_BASE_URL: stub.url,
+  }, env));
+  try {
+    expect(await app.ready(), app.output()).toBe(true);
+    await fn({ stub, app });
+  } finally {
+    await app.stop();
+    await stub.stop();
+  }
+}
+
+// A Messages API reply whose text is the given object as JSON.
+function stubAnswer(answer) {
+  return {
+    status: 200,
+    body: {
+      id: "msg_stub",
+      type: "message",
+      role: "assistant",
+      content: [{ type: "text", text: JSON.stringify(answer) }],
+    },
+  };
+}
+
+function recommend(visitor) {
+  return visitor.post("/api/recommendation", { data: { id: 1 } });
+}
+
+// One JSON-RPC call to /mcp. Returns the status, the raw text and the parsed
+// message (plain JSON or the data lines of an event stream).
+async function mcp(visitor, method, params) {
+  const res = await visitor.post("/mcp", {
+    headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+    data: { jsonrpc: "2.0", id: 1, method, params: params || {} },
+  });
+  const raw = await res.text();
+  let json = null;
+  if (res.status() === 200) {
+    json = raw.trim().startsWith("{")
+      ? JSON.parse(raw)
+      : JSON.parse(raw.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join(""));
+  }
+  return { status: res.status(), raw, json };
+}
+
+test("LP5-R1: the app-wide ceiling stops calls to Claude from every address and session, and a call another limiter refused does not count", async ({ playwright }) => {
+  await withStubbedApp({
+    RATE_LIMIT_RECOMMENDATIONS_PER_HOUR: "4",
+    RATE_LIMIT_PER_IP_PER_HOUR: "2",
+  }, async ({ stub, app }) => {
+    const a = await client(playwright, app.url, ipFor(1));
+    expect((await recommend(a)).status(), "A 1").toBe(200);
+    expect((await recommend(a)).status(), "A 2").toBe(200);
+    const aThird = await recommend(a);
+    expect(aThird.status(), "A 3").toBe(429);
+    expect((await aThird.json()).error).toBe("Rate limit reached for this network. Try again later.");
+    await a.dispose();
+
+    // B's second call passing shows A's refused call did not use up the ceiling.
+    const b = await client(playwright, app.url, ipFor(2));
+    expect((await recommend(b)).status(), "B 1").toBe(200);
+    expect((await recommend(b)).status(), "B 2").toBe(200);
+    await b.dispose();
+
+    for (const [label, host] of [["C", 3], ["D", 4]]) {
+      const visitor = await client(playwright, app.url, ipFor(host));
+      const res = await recommend(visitor);
+      expect(res.status(), label).toBe(429);
+      expect(await res.text(), label).toBe('{"error":"The demo has reached its hourly limit for recommendations. Try again later."}');
+      await visitor.dispose();
+    }
+
+    expect(stub.requests).toHaveLength(4);
+  });
+});
+
+test("LP5-R2: /mcp has its own per-IP limiter, so MCP calls and recommendation calls never use up each other's limit", async ({ playwright }) => {
+  await withStubbedApp({
+    RATE_LIMIT_MCP_PER_IP_PER_HOUR: "3",
+    RATE_LIMIT_PER_IP_PER_HOUR: "2",
+  }, async ({ app }) => {
+    const a = await client(playwright, app.url, ipFor(10));
+    for (let i = 1; i <= 3; i++) {
+      const res = await mcp(a, "tools/list");
+      expect(res.status, "A tools/list " + i + ": " + res.raw.slice(0, 200)).toBe(200);
+    }
+    const aFourth = await mcp(a, "tools/list");
+    expect(aFourth.status, "A tools/list 4").toBe(429);
+    expect(JSON.parse(aFourth.raw).error).toBe("MCP limit reached for this network. Try again later.");
+    for (let i = 1; i <= 2; i++) {
+      expect((await recommend(a)).status(), "A recommendation " + i).toBe(200);
+    }
+    await a.dispose();
+
+    const b = await client(playwright, app.url, ipFor(11));
+    for (let i = 1; i <= 2; i++) {
+      expect((await recommend(b)).status(), "B recommendation " + i).toBe(200);
+    }
+    expect((await recommend(b)).status(), "B recommendation 3").toBe(429);
+    for (let i = 1; i <= 3; i++) {
+      const res = await mcp(b, "tools/list");
+      expect(res.status, "B tools/list " + i + ": " + res.raw.slice(0, 200)).toBe(200);
+    }
+    await b.dispose();
+  });
+});
+
+test("LP5-R3: the recommendation route passes on only recommendation, reasoning and confidence, and only within bounds", async ({ playwright }) => {
+  await withStubbedApp({}, async ({ stub, app }) => {
+    const visitor = await client(playwright, app.url, ipFor(20));
+
+    stub.respond = stubAnswer({
+      recommendation: "Dispatch tonight.",
+      reasoning: "It is urgent.",
+      confidence: 80,
+      note: "LP5-EXTRA-NOTE",
+      tool: "LP5-EXTRA-TOOL",
+    });
+    const extra = await recommend(visitor);
+    expect(extra.status()).toBe(200);
+    expect(await extra.json()).toEqual({ recommendation: "Dispatch tonight.", reasoning: "It is urgent.", confidence: 80 });
+
+    const accepted = [
+      ["4,000-character texts and confidence 0", { recommendation: "r".repeat(4000), reasoning: "s".repeat(4000), confidence: 0 }],
+      ["confidence 100", { recommendation: "Dispatch tonight.", reasoning: "It is urgent.", confidence: 100 }],
+    ];
+    for (const [label, answer] of accepted) {
+      stub.respond = stubAnswer(answer);
+      const res = await recommend(visitor);
+      expect(res.status(), label).toBe(200);
+      expect(await res.json(), label).toEqual(answer);
+    }
+
+    const rejected = [
+      ["confidence 101", { recommendation: "Dispatch tonight.", reasoning: "It is urgent.", confidence: 101 }],
+      ["confidence -1", { recommendation: "Dispatch tonight.", reasoning: "It is urgent.", confidence: -1 }],
+      ["a 4,001-character recommendation", { recommendation: "r".repeat(4001), reasoning: "It is urgent.", confidence: 80 }],
+      ["a 4,001-character reasoning", { recommendation: "Dispatch tonight.", reasoning: "s".repeat(4001), confidence: 80 }],
+    ];
+    for (const [label, answer] of rejected) {
+      stub.respond = stubAnswer(answer);
+      const res = await recommend(visitor);
+      expect(res.status(), label).toBe(502);
+      expect(await res.text(), label).toBe('{"error":"The recommendation service did not answer. Try again."}');
+    }
+
+    await visitor.dispose();
+  });
+});
+
+test("LP5-R4: tools/list gives get_decision's id the description Scenario id (1-30)", async ({ playwright, baseURL }) => {
+  const visitor = await client(playwright, baseURL, ipFor(30));
+  const res = await mcp(visitor, "tools/list");
+  expect(res.status, res.raw.slice(0, 200)).toBe(200);
+  const tool = res.json.result.tools.find((t) => t.name === "get_decision");
+  expect(tool.inputSchema.properties.id.description).toBe("Scenario id (1-30)");
+  await visitor.dispose();
+});
