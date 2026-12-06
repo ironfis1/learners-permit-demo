@@ -124,8 +124,42 @@ On Scott's desktop, Windows, Node v26.13.0 (`node -v`), Postgres 16 in Docker, `
 
 Changed: `src/signing.js` (new), `src/routes/recommendation.js`, `src/routes/persistence.js`, `src/mcp/data.js`, `tests/mcp-security.spec.js`, the change K files (`tests/support/signing.js` new, `playwright.config.js`, `tests/helpers.js`, `tests/api-security.spec.js`, `tests/api-hardening.spec.js`, `tests/verified-execution.spec.js`) and this note. `public/index.html` is unchanged.
 
+### Desktop acceptance (4.4 items 2, 3 and 6)
+
+On Scott's desktop, Windows, Node v20.20.2 (`npx -y -p node@20 -- node -v`), Postgres 16 in Docker, at d095678, git status clean before every run. Every suite run with `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`.
+
+**Timing and flake check (4.4 item 3).** Each whole command timed with bash `time`.
+
+| Run | Result | Whole command | Playwright-reported |
+|---|---|---|---|
+| 1 | 114 passed, 0 failed | 29.170 s | 27.7 s |
+| 2 | 114 passed, 0 failed | 29.070 s | 27.9 s |
+| 3 | 114 passed, 0 failed | 28.670 s | 27.4 s |
+| Median | | 29.070 s | 27.7 s |
+
+**Fault check (4.4 item 2).** Each fault applied alone to a clean tree, full suite run, then `git checkout HEAD -- .`. Nothing committed. A failure in project `api` stops project `browser` (D-007), so 56 tests did not run each time.
+
+| Fault | Change | Passed | Failed | Did not run | Caught by |
+|---|---|---|---|---|---|
+| M9 | Deleted the three-line `if (!isSignedRecommendation(req.sessionId, scenario.id, recommendation)) {` block that returns the "not issued" 400 in `src/routes/persistence.js` | 57 | 1 | 56 | LP5-R6 |
+| M10 | Deleted `String(sessionId),` from the payload array in `src/signing.js` | 46 | 12 | 56 | LP5-R5, LP5-R6, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M11 | Deleted `Number(scenarioId),` from the payload array in `src/signing.js` | 46 | 12 | 56 | LP5-R5, LP5-R6, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M12 | Deleted `rec.confidence,` from the payload array in `src/signing.js` | 46 | 12 | 56 | LP5-R5, LP5-R6, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M13 | `JSON.stringify(storedRecommendation)` became `JSON.stringify(recommendation)` in `src/routes/persistence.js` | 56 | 2 | 56 | LP5-R5, LP5-R8 |
+| M14 | In `persistReview` in `public/index.html`, `recommendation: st.recommendation, stageAtTime,` became `recommendation: {recommendation: st.recommendation.recommendation, reasoning: st.recommendation.reasoning, confidence: st.recommendation.confidence}, stageAtTime,` | 56 | 2 | 56 | LP1-R15, LP5-R8 |
+| M15 | `filtered.slice(0, AUDIT_TRAIL_MAX_ROWS).map(` became `filtered.map(` in `src/mcp/data.js` | 57 | 1 | 56 | LP5-R7 |
+| M16 | `filtered.slice(0, AUDIT_TRAIL_MAX_ROWS).map(` became `filtered.slice(-AUDIT_TRAIL_MAX_ROWS).map(` in `src/mcp/data.js` | 57 | 1 | 56 | LP5-R7 |
+| M17 | `if (!rec \|\| typeof rec.signature !== "string") return false;` became `if (!rec) return false;` and `if (rec.signature === undefined) return true;` in `src/signing.js` | 57 | 1 | 56 | LP5-R6 |
+| M18 | `return process.env.SESSION_SECRET \|\| DEV_SESSION_SECRET;` became `return DEV_SESSION_SECRET;` in `src/signing.js` | 47 | 11 | 56 | LP5-R5, LP1-R1 (3), LP1-R2, LP1-R5, LP1-R6, LP1-R13 (2), LP1-R14, LP1-R15 |
+| M19 | `if (recommendation.reasoning.length > MAX_REASONING_CHARS) {` became `if (false) {` in `src/routes/persistence.js` | 57 | 1 | 56 | LP1-R13 |
+| M20 | `if (autoVerification && stageAtTime !== "licensed" && stageAtTime !== "revoked") {` became `if (false) {` in `src/routes/persistence.js` | 56 | 2 | 56 | LP1-R6 (2) |
+
+Every fault gave the expected failed count and was caught by each of its expected tests.
+
+**SESSION_SECRET on Upsun (4.4 item 6).** `upsun variable:list -p rrshddwezjuei -e main` lists `env:SESSION_SECRET` at project level, marked sensitive (value hidden). Its value was not printed or fetched. The live URL from `upsun environment:url -p rrshddwezjuei -e main --primary --pipe` answered a GET with 200. Production refuses to start with `SESSION_SECRET` unset or the development default (D-005), so it is set to a real value. Nothing on Upsun was changed.
+
 ### Open
 
-- 4.4 item 2: fault check M9 to M20 on Scott's desktop.
-- 4.4 item 3: three timed Node 20 runs of the 114-test suite on Scott's desktop.
-- 4.4 item 6: Scott confirms `SESSION_SECRET` is still set to a real value on the Upsun project.
+- 4.4 item 2: fault check M9 to M20 on Scott's desktop. Done, see Desktop acceptance above.
+- 4.4 item 3: three timed Node 20 runs of the 114-test suite on Scott's desktop. Done, see Desktop acceptance above.
+- 4.4 item 6: Scott confirms `SESSION_SECRET` is still set to a real value on the Upsun project. Done, see Desktop acceptance above.
