@@ -20,7 +20,7 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 
 **D-003: `/mcp` shows all sessions combined.** The MCP tools read across every session, by design: they are a public view of a demo with fake data. One visitor's rows can move a category's stage in that view until the hourly reset. Accepted.
 
-**D-004: The spend controls are the per-IP limit and the console cap.** The per-session limit is a convenience; any GET issues a new session, so it does not stop a script. The per-IP limit (30 per hour) and the Anthropic console spend cap are the controls.
+**D-004: The spend controls are the app-wide ceiling, the per-IP limit and the console cap.** The per-session limit is a convenience; any GET issues a new session, so it does not stop a script. The app's controls are the per-IP limit (30 per hour by default) and an app-wide ceiling on calls to Claude (150 per hour by default, LP5); the Anthropic console spend cap is the backstop. The ceiling turns a burst from many addresses into an hour of 429s for every visitor instead of an empty budget. The live values, the cost per call and the worst hour are recorded here after the LP5 live check. (Revised 2026-12-05 with the LP5 spec; the earlier text named only the per-IP limit and the console cap.)
 
 **D-005: `SESSION_SECRET` fails closed in production.** With `NODE_ENV=production`, the server refuses to start if `SESSION_SECRET` is unset, empty or still the development default.
 
@@ -39,6 +39,8 @@ Standing decisions for learners-permit-demo, per `ironfis1/standards/STANDARD.md
 **D-012: The next scenario is a fifth category, on recorded data only.** A software-delivery category (reviewing a finished build gate: approve it or send it back) is added the same way as the four that exist, with one planted Verified Execution failure. Invented, recorded data only: the app never runs model-written code. It is sized, and its measure of success named, before its spec is locked. (Scott, 2026-12-04.)
 
 **D-013: The fifth category belongs to the same invented company, and every category has its own prompt frame.** Software Delivery is the work of the invented pest control company's in-house software team. `buildPrompt` takes its role and voice from a frame for each category: the four operations categories share one frame, so their prompts did not change, and Software Delivery has its own. No category speaks in another's voice. A Verified Execution failure in Software Delivery is a permanent revoke, as in the other four. (Scott, 2026-12-04, in the LP4 goals doc, `docs/build/LP4-goals.md`.)
+
+**D-014: The audit trail holds only what the model wrote.** `POST /api/recommendation` signs each answer it issues, with an HMAC keyed by `SESSION_SECRET` over the session, the scenario, and the exact text and confidence. `POST /api/review` stores a recommendation only with a matching signature, and stores its three fields only. Reasons: Show Your Work means what the demo shows as the model's work is the model's work, and `/mcp` serves the audit trail to anyone (D-001, D-003), so text a visitor typed there would reach other people's agents. In this demo the reviewer only accepts or denies. Letting the reviewer edit the text is a future feature (issue #40) that keeps the model's original separate. (Scott, 2026-12-05, approving the LP5 goals doc, `docs/build/LP5-goals.md`.)
 
 ### Candidates to test here
 
