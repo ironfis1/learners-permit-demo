@@ -42,7 +42,35 @@ On Scott's desktop, Windows, Node v26.13.0, Postgres 16 in Docker, `npx playwrig
 
 **Note on H1:** A race in the test setup, already on main at e931c76. resetState does not wait for the page's first GET /api/state, and a late response adds the reviewed row to the audit log a second time. Chat reproduced it on main with /api/state held back 700 ms. Not caused by Gate 1. It gets its own fix (standard rule 15).
 
+### Desktop acceptance (3.4 items 2 and 3)
+
+On Scott's desktop, Windows, Node v20.20.2 (`npx -y -p node@20 -- node -v`), Postgres 16 in Docker, at 0922263, git status clean before every run. Every suite run with `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`.
+
+**Timing and flake check (3.4 item 3).** Each whole command timed with bash `time`.
+
+| Run | Result | Whole command | Playwright-reported |
+|---|---|---|---|
+| 1 | 110 passed, 0 failed | 25.861 s | 24.4 s |
+| 2 | 110 passed, 0 failed | 25.281 s | 24.0 s |
+| 3 | 110 passed, 0 failed | 23.520 s | 22.2 s |
+| Median | | 25.281 s | 24.0 s |
+
+**Fault check (3.4 item 2).** Each fault applied alone to a clean tree, full suite run, then `git checkout HEAD -- .`. Nothing committed. A failure in project `api` stops project `browser` (D-007), so 56 tests did not run each time.
+
+| Fault | Change | Passed | Failed | Did not run | Caught by |
+|---|---|---|---|---|---|
+| M1 | Deleted `recommendationCeiling,` from the `router.post` middleware list in `src/routes/recommendation.js` | 53 | 1 | 56 | LP5-R1 |
+| M2 | `keyGenerator: () => "all",` became `keyGenerator: (req) => req.ip,` in `src/middleware/rateLimit.js` | 53 | 1 | 56 | LP5-R1 |
+| M3 | Swapped the lines so `recommendationCeiling,` comes before `perIpLimiter,` in `src/routes/recommendation.js` | 53 | 1 | 56 | LP5-R1 |
+| M4 | `const { perIpMcpLimiter } = require(...)` became `const { perIpLimiter: perIpMcpLimiter } = require(...)` in `src/mcp/server.js` | 53 | 1 | 56 | LP5-R2 |
+| M5 | `callAnthropic`'s final `return { recommendation, reasoning, confidence }` block became `return parsed;` | 53 | 1 | 56 | LP5-R3 |
+| M6 | `\|\| parsed.confidence > 100) {` became `) {` in `callAnthropic` | 53 | 1 | 56 | LP5-R3 |
+| M7 | `.describe(SCENARIO_ID_DESCRIPTION)` became `.describe("Scenario id (1-16)")` in `src/mcp/server.js` | 53 | 1 | 56 | LP5-R4 |
+| M8 | `max: Number(process.env.RATE_LIMIT_RECOMMENDATIONS_PER_HOUR \|\| 150),` became `max: 150,` in `src/middleware/rateLimit.js` | 53 | 1 | 56 | LP5-R1 |
+
+Every fault was caught by the expected test and by no other.
+
 ### Open
 
-- 3.4 item 2: fault check M1 to M8 on the desktop. Scott runs it separately.
-- 3.4 item 3: three timed Node 20 runs. Scott runs them separately.
+- 3.4 item 2: fault check M1 to M8 on the desktop. Done, see Desktop acceptance above.
+- 3.4 item 3: three timed Node 20 runs. Done, see Desktop acceptance above.
