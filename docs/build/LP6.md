@@ -4,7 +4,7 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 
 | Revision | Date | Change |
 |---|---|---|
-| 1 | 2026-12-07 | First version, written on the goals doc's recommended answers to Q1 to Q3. |
+| 1 | 2026-12-07 | First version, written on the goals doc's recommended answers to Q1 and Q3, and Scott's answer to Q2: `permit.reasinger.net`. |
 
 Status: **revision 1, awaiting Scott's lock.** Merging this spec's pull request approves the goals doc and locks the spec. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
@@ -16,7 +16,7 @@ LP6 succeeds when the live demo runs on Cloudflare with the same behavior and th
 
 - **Gate 1, build:** the image, the Worker, `wrangler.jsonc`, a CI job that builds and starts the image, a spoof check in the burst workflow, and tests. Deploys nothing.
 - **Gate 2, cutover:** accounts, secrets, first deploy, Workers Builds, live checks. Upsun keeps serving the old address throughout.
-- **Gate 3, finish:** the page's address, the README, the custom hostname (goals Q2), the last live check, then Upsun's files removed once Scott retires it (goals Q3).
+- **Gate 3, finish:** the custom hostname `permit.reasinger.net` (goals Q2), the page's address, the README, the last live checks, then Upsun's files removed once Scott retires it (goals Q3).
 
 ## 2. Rules for all gates
 
@@ -156,7 +156,7 @@ Merging Gate 1 deploys nothing to Cloudflare, since Workers Builds is not yet co
 
 Chat gives Scott each command whole and ready to paste, at the time, in PowerShell from `C:\Users\sreas\GitHubRepo\learners-permit-app` on main after Gate 1 merges. Docker Desktop must be running for step 4. Upsun is not touched in this gate.
 
-1. **Cloudflare:** the Workers Paid plan on Scott's account (Containers need it).
+1. **Cloudflare:** the Workers Paid plan on Scott's account (Containers need it). Then check where `reasinger.net`'s DNS is served. A Worker custom domain needs the domain's zone on Scott's Cloudflare account. If it is not there yet, adding it means changing the domain's nameservers at its registrar, and every existing record, above all the mail (MX) records and the records the main site uses, must be in the Cloudflare zone before the nameservers change. Chat gives the check and, if needed, the move as exact steps, with a record-by-record comparison before the switch. This must be done before Gate 3; it does not block steps 2 to 8.
 2. **Neon (goals Q1):** a project on the free plan, Postgres 16, region AWS US East (Ohio). Keep its connection string for `pg` (with `sslmode=require`). Nothing is created in it by hand: `initDb()` makes the table on the app's first start.
 3. **Anthropic:** a new API key for the Cloudflare deployment, in the same workspace as the current key, and Scott confirms the console spend cap covers it. The Upsun key is revoked when Upsun is retired.
 4. **First deploy:** `npx wrangler@4.171.1 login`, then `npx wrangler@4.171.1 deploy` from Scott's desktop. The Worker answers 503 until the secrets are set, because the app refuses to start without `SESSION_SECRET`.
@@ -182,16 +182,16 @@ If any live check fails, stop. Nothing changes for visitors: the old address sti
 
 ### 5.1 Changes (Claude Code, on Scott's go after Gate 2 passes)
 
-**H. The page names its new address.** In `public/index.html`, `og:url` and `og:image` use the demo's new address: the custom hostname if Scott chose one (goals Q2), otherwise the `workers.dev` address from Gate 2.
+**H. The page names its new address.** In `public/index.html`, `og:url` becomes `https://permit.reasinger.net/` and `og:image` becomes `https://permit.reasinger.net/learners-permit-demo-og.png`.
 
-**I. The custom hostname** (only if goals Q2 chose one). `wrangler.jsonc` gains `"routes": [{ "pattern": "<the hostname>", "custom_domain": true }]`. LP6-R2 is not changed by this.
+**I. The custom hostname (goals Q2).** `wrangler.jsonc` gains `"routes": [{ "pattern": "permit.reasinger.net", "custom_domain": true }]`. Cloudflare creates the DNS record and certificate for it on deploy. LP6-R2 is not changed by this.
 
 **J. Text that names Upsun as the host.** Comments only, no code: `src/server.js` (the `trust proxy` comment says the hop is the Worker, which sets `X-Forwarded-For` from `CF-Connecting-IP`; the setting stays 1), `src/db/pool.js` (`DATABASE_URL` comes from a Worker secret), `src/mcp/server.js` and `src/routes/recommendation.js` (the routing layer). `package.json`'s `description`. `README.md`: the deploy section describes Cloudflare and Neon with the `wrangler` commands, and the live limits point to `wrangler.jsonc`. `.github/workflows/live-regression.yml` and `playwright.config.js`: the example address in comments and the input description.
 
 ### 5.2 Acceptance
 
 1. CI green on both jobs; all 119 tests pass. The diff touches only the files named in 5.1 and the as-built note, and in `src/` changes comments only.
-2. **L6:** after the merge, the live page shows the new `og:url` within 15 minutes, which shows a merge replaces the running container (change C, step 1).
+2. **L6:** after the merge, `https://permit.reasinger.net/` serves the page within 15 minutes, and the page shows the new `og:url`, which shows a merge replaces the running container (change C, step 1). L1 is repeated on the new address.
 3. **L7:** after 7 days, chat records the Cloudflare usage from the dashboard, scaled to a month (goals criterion 7: at most $10).
 
 ### 5.3 Retiring Upsun (goals Q3)
