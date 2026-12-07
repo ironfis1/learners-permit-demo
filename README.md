@@ -19,7 +19,9 @@ Before this app is ever deployed somewhere publicly reachable:
 
 1. Set a hard spend/usage cap on the Anthropic API key in the [Anthropic console](https://console.anthropic.com/) - this is a manual step, not something the code can enforce, and it's the backstop if the app-level rate limits below get bypassed somehow.
 2. Set a real `SESSION_SECRET` (not the `dev-secret-change-me` default) via `openssl rand -hex 32`.
-3. Confirm `RATE_LIMIT_PER_SESSION_PER_HOUR` / `RATE_LIMIT_PER_IP_PER_HOUR` are set to sane values for the deployment (defaults: 15/hour per session, 30/hour per IP).
+3. Confirm the rate limits are set to sane values for the deployment. Code defaults: `RATE_LIMIT_PER_SESSION_PER_HOUR` 15, `RATE_LIMIT_PER_IP_PER_HOUR` 30, `RATE_LIMIT_RECOMMENDATIONS_PER_HOUR` 150 (app-wide ceiling on calls to Claude), `RATE_LIMIT_MCP_PER_IP_PER_HOUR` 60.
+
+**Live limits (checked 2026-12-06):** 100 per session (environment-level variable, which overrides the 15 in `.upsun/config.yaml`), 100 per IP (project-level variable), 150 app-wide and 60 per IP on `/mcp` (code defaults, not set on Upsun). Measured cost is about $0.0033 per recommendation, so the worst hour the ceiling allows is about $0.50. See D-004 in `docs/decisions.md`.
 
 **Confirmation:** step 1 is done. The spend cap is set on this app's Anthropic API key in the console, and has been since before the public deploy (confirmed by Scott, 2026-12-01).
 
@@ -35,6 +37,8 @@ upsun variable:create --level project --name env:SESSION_SECRET --value "$(opens
 # optional, defaults are already sane:
 upsun variable:create --level project --name env:RATE_LIMIT_PER_SESSION_PER_HOUR --value 15
 upsun variable:create --level project --name env:RATE_LIMIT_PER_IP_PER_HOUR --value 30
+upsun variable:create --level project --name env:RATE_LIMIT_RECOMMENDATIONS_PER_HOUR --value 150
+upsun variable:create --level project --name env:RATE_LIMIT_MCP_PER_IP_PER_HOUR --value 60
 ```
 
 Then push and get the live URL:

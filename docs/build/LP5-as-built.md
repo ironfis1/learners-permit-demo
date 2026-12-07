@@ -163,3 +163,26 @@ Every fault gave the expected failed count and was caught by each of its expecte
 - 4.4 item 2: fault check M9 to M20 on Scott's desktop. Done, see Desktop acceptance above.
 - 4.4 item 3: three timed Node 20 runs of the 114-test suite on Scott's desktop. Done, see Desktop acceptance above.
 - 4.4 item 6: Scott confirms `SESSION_SECRET` is still set to a real value on the Upsun project. Done, see Desktop acceptance above.
+
+## Live check (section 5 item 1, issue #18)
+
+Run by Scott on 2026-12-06 after Gate 2 deployed (main 590f0c4), recorded by chat Claude.
+
+**Live values.** From `upsun variable:list -p rrshddwezjuei -e main`: `RATE_LIMIT_PER_SESSION_PER_HOUR` 100 at environment level, `RATE_LIMIT_PER_IP_PER_HOUR` 100 at project level. `RATE_LIMIT_RECOMMENDATIONS_PER_HOUR` and `RATE_LIMIT_MCP_PER_IP_PER_HOUR` are not set, so the code defaults apply: 150 and 60. Scott chose to keep 100 and 100 (D-004).
+
+**Deviation from section 5.** The spec sized the check for 15 per session and 30 per IP: 16 calls per session, about 30 real calls. With both live limits at 100, that run could not reach either limit, so the check was resized to `calls_per_session` 101, about 100 real calls. Because both limits are 100, the second session from the same address cannot get a 200, so the spec's pass line "the first call answers 200" became "the first call answers 429".
+
+**Run.** `burst-spend-check.yml` against `https://main-bvxea6i-rrshddwezjuei.us-3.platformsh.site` with `calls_per_session` 101, run 47718528082, 2026-12-06 23:50 to 23:59 UTC, success.
+
+| Session | Calls | Result |
+|---|---|---|
+| Visitor A | 1 to 100 | 200, `ratelimit-limit: 100`, `ratelimit-remaining` 99 down to 0 |
+| Visitor A | 101 | 429 |
+| Visitor B (same runner address, new session) | 1 to 101 | 429, `ratelimit-remaining: 0` |
+
+Totals in the log: 100 answers of 200 and 102 of 429, as expected.
+
+**What it proves.** One address gets 100 calls in an hour and no more, and a new session from that address does not reset it: the per-IP limit holds on live. Visitor A's 100 answers of 200 also show the live per-session limit is not the 15 in `.upsun/config.yaml`; the environment variable wins. It does not show the per-session limit on its own, because at 100 and 100 both limits engage on the same call and the run logs status and headers, not the 429 body. The per-session limit is a convenience (D-004) and is covered by the suite. The app-wide ceiling was not reached (100 of 150).
+
+**Spend.** $0.33 in the Anthropic console for the run, about $0.0033 per call. Worst hour at the ceiling: 150 calls, about $0.50 (D-004).
+
