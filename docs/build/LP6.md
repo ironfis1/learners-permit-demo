@@ -4,7 +4,7 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 
 | Revision | Date | Change |
 |---|---|---|
-| 1 | 2026-12-07 | First version, written on the goals doc's recommended answers to Q1 and Q3, and Scott's answer to Q2: `permit.reasinger.net`. |
+| 1 | 2026-12-07 | First version, written on the goals doc's recommended answers to Q1 and Q3, and Scott's answer to Q2: `permit.reasinger.net`, as a redirect to the `workers.dev` address. |
 
 Status: **revision 1, awaiting Scott's lock.** Merging this spec's pull request approves the goals doc and locks the spec. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
@@ -16,7 +16,7 @@ LP6 succeeds when the live demo runs on Cloudflare with the same behavior and th
 
 - **Gate 1, build:** the image, the Worker, `wrangler.jsonc`, a CI job that builds and starts the image, a spoof check in the burst workflow, and tests. Deploys nothing.
 - **Gate 2, cutover:** accounts, secrets, first deploy, Workers Builds, live checks. Upsun keeps serving the old address throughout.
-- **Gate 3, finish:** the custom hostname `permit.reasinger.net` (goals Q2), the page's address, the README, the last live checks, then Upsun's files removed once Scott retires it (goals Q3).
+- **Gate 3, finish:** the page's address, the README, the last live checks, then Upsun's files removed once Scott retires it (goals Q3).
 
 ## 2. Rules for all gates
 
@@ -27,7 +27,7 @@ LP6 succeeds when the live demo runs on Cloudflare with the same behavior and th
 - No test reaches anything outside 127.0.0.1. No real secret in any test, fixture, workflow or config file. No test spends on the Anthropic API.
 - No new npm dependency. `wrangler` is run with `npx wrangler@4.171.1`, never added to `package.json`, so CI's install and Upsun's build are unchanged.
 - No em dash character anywhere.
-- **One name.** Everything LP6 creates is named `learners-permit-demo`, the repo's name: the Worker, the local image tag, the Neon project, the Anthropic key, and Scott's local clone (renamed from its old folder name before Gate 1). Where a system allows no hyphen, it is `learners_permit_demo`. Two names stay as they are, because changing them changes the app or its tests: the MCP server's name, `learners-permit-mcp`, which clients see, and the CI database names. The custom hostname is `permit.reasinger.net` (goals Q2).
+- **One name.** Everything LP6 creates is named `learners-permit-demo`, the repo's name: the Worker, the local image tag, the Neon project, the Anthropic key, and Scott's local clone (renamed from its old folder name before Gate 1). Where a system allows no hyphen, it is `learners_permit_demo`. Two names stay as they are, because changing them changes the app or its tests: the MCP server's name, `learners-permit-mcp`, which clients see, and the CI database names. The public link is `permit.reasinger.net`, a redirect to the `workers.dev` address (goals Q2).
 - Every new test name starts with the requirement ID it verifies, for example `LP6-R1: ...`. Tests assert literals (standard rule 12).
 - New tests go in one new file, `tests/cloudflare.spec.js`, in project `api`, taking `test` from `@playwright/test`. It reads files and calls `forApp` directly: no browser, no server.
 
@@ -157,7 +157,7 @@ Merging Gate 1 deploys nothing to Cloudflare, since Workers Builds is not yet co
 
 Chat gives Scott each command whole and ready to paste, at the time, in PowerShell from his local clone, `learners-permit-demo` (section 2), on main after Gate 1 merges. Docker Desktop must be running for step 4. Upsun is not touched in this gate.
 
-1. **Cloudflare:** the Workers Paid plan on Scott's account (Containers need it). Then check where `reasinger.net`'s DNS is served. A Worker custom domain needs the domain's zone on Scott's Cloudflare account. If it is not there yet, adding it means changing the domain's nameservers at its registrar, and every existing record, above all the mail (MX) records and the records the main site uses, must be in the Cloudflare zone before the nameservers change. Chat gives the check and, if needed, the move as exact steps, with a record-by-record comparison before the switch. This must be done before Gate 3; it does not block steps 2 to 8.
+1. **Cloudflare:** the Workers Paid plan on Scott's account (Containers need it).
 2. **Neon (goals Q1):** a project named `learners-permit-demo` on the free plan, Postgres 16, region AWS US East (Ohio), with a database named `learners_permit_demo` (Postgres names take no hyphen). Keep its connection string for `pg` (with `sslmode=require`). Nothing is created in it by hand: `initDb()` makes the table on the app's first start.
 3. **Anthropic:** a new API key named `learners-permit-demo` for the Cloudflare deployment, in the same workspace as the current key, and Scott confirms the console spend cap covers it. The Upsun key is revoked when Upsun is retired.
 4. **First deploy:** `npx wrangler@4.171.1 login`, then `npx wrangler@4.171.1 deploy` from Scott's desktop. The Worker answers 503 until the secrets are set, because the app refuses to start without `SESSION_SECRET`.
@@ -176,6 +176,7 @@ Chat gives Scott each command whole and ready to paste, at the time, in PowerShe
 L3 and L4 together show the per-IP limit is keyed by the real visitor: A's address used it up, a spoofed address on the same connection did not escape it, and a different real address was not caught by it. L3 makes about 100 real calls, about $0.33 at D-004's measured cost.
 
 8. **Required check:** Scott adds `image` to main's required checks.
+9. **The public link (goals Q2):** `reasinger.net`'s DNS stays where it is. Scott adds `permit.reasinger.net` at that host with a permanent redirect, path kept, to the `workers.dev` address. Chat gives the exact steps once the address is known. **L-R:** `https://permit.reasinger.net/` and `https://permit.reasinger.net/api/state` each answer 301 with a `Location` on the `workers.dev` address and the same path. `/mcp` clients are given the `workers.dev` address, because a 301 does not carry a POST.
 
 If any live check fails, stop. Nothing changes for visitors: the old address still serves from Upsun. Chat records the results in the as-built note.
 
@@ -183,16 +184,16 @@ If any live check fails, stop. Nothing changes for visitors: the old address sti
 
 ### 5.1 Changes (Claude Code, on Scott's go after Gate 2 passes)
 
-**H. The page names its new address.** In `public/index.html`, `og:url` becomes `https://permit.reasinger.net/` and `og:image` becomes `https://permit.reasinger.net/learners-permit-demo-og.png`.
+**H. The page names its new address.** In `public/index.html`, `og:url` and `og:image` use the `workers.dev` address from Gate 2, the address that serves the page. `permit.reasinger.net` is the link to share; it redirects there (section 4, step 9).
 
-**I. The custom hostname (goals Q2).** `wrangler.jsonc` gains `"routes": [{ "pattern": "permit.reasinger.net", "custom_domain": true }]`. Cloudflare creates the DNS record and certificate for it on deploy. LP6-R2 is not changed by this.
+**I.** Not used: with the public link a redirect, `wrangler.jsonc` gets no custom domain.
 
 **J. Text that names Upsun as the host.** Comments only, no code: `src/server.js` (the `trust proxy` comment says the hop is the Worker, which sets `X-Forwarded-For` from `CF-Connecting-IP`; the setting stays 1), `src/db/pool.js` (`DATABASE_URL` comes from a Worker secret), `src/mcp/server.js` and `src/routes/recommendation.js` (the routing layer). `package.json`'s `description`. `README.md`: the deploy section describes Cloudflare and Neon with the `wrangler` commands, and the live limits point to `wrangler.jsonc`. `.github/workflows/live-regression.yml` and `playwright.config.js`: the example address in comments and the input description.
 
 ### 5.2 Acceptance
 
 1. CI green on both jobs; all 119 tests pass. The diff touches only the files named in 5.1 and the as-built note, and in `src/` changes comments only.
-2. **L6:** after the merge, `https://permit.reasinger.net/` serves the page within 15 minutes, and the page shows the new `og:url`, which shows a merge replaces the running container (change C, step 1). L1 is repeated on the new address.
+2. **L6:** after the merge, the live page shows the new `og:url` within 15 minutes, which shows a merge replaces the running container (change C, step 1). L-R is repeated.
 3. **L7:** after 7 days, chat records the Cloudflare usage from the dashboard, scaled to a month (goals criterion 7: at most $10).
 
 ### 5.3 Retiring Upsun (goals Q3)
