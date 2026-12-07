@@ -115,12 +115,12 @@ One milestone, LP6, three gates. Each gate goes on Scott's go.
 
 ## Open questions
 
-Three choices, each with a recommendation. Approving this doc as written takes the recommendations.
+Three choices, each with a recommendation. Scott answered Q2 on 2026-12-07: the demo's address is `permit.reasinger.net`. Approving this doc as written takes the recommendations for Q1 and Q3.
 
 | # | Question | Recommended | Why | Other options |
 | --- | --- | --- | --- | --- |
 | Q1 | Where does Postgres live? | **Neon, free plan,** Postgres 16, AWS US East (Ohio) | Same engine and version as CI and Upsun, no cost, nothing to run. | Postgres inside the container: no new vendor, but every restart or deploy wipes all visitors' data, and the container needs a bigger, costlier instance. PlanetScale Postgres, billed through Cloudflare: one bill, but a paid plan for a table that holds an hour of invented data. |
-| Q2 | What address does the demo use? | **A hostname on a domain Scott already has in Cloudflare** | This move breaks every link to the Upsun address. A hostname Scott owns is the last address change, whatever hosts it later. | The free `learners-permit-demo.<account>.workers.dev` address. No setup, but it is tied to Cloudflare, so a later move breaks links again. |
+| Q2 | What address does the demo use? | **A hostname on a domain Scott owns. Answered: `permit.reasinger.net`** | This move breaks every link to the Upsun address. A hostname Scott owns is the last address change, whatever hosts it later. | The free `learners-permit-demo.<account>.workers.dev` address. No setup, but it is tied to Cloudflare, so a later move breaks links again. |
 | Q3 | What happens to the Upsun address? | **Leave Upsun running, unchanged, until Scott has updated his public links, at most 14 days, then delete it** | Old links keep working while they are updated. No redirect to build. | Delete Upsun at cutover: no overlap cost, but every link to the old address breaks at once. |
 
 **Decision recorded with the spec pull request:**
