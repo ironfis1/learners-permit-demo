@@ -27,6 +27,7 @@ LP6 succeeds when the live demo runs on Cloudflare with the same behavior and th
 - No test reaches anything outside 127.0.0.1. No real secret in any test, fixture, workflow or config file. No test spends on the Anthropic API.
 - No new npm dependency. `wrangler` is run with `npx wrangler@4.171.1`, never added to `package.json`, so CI's install and Upsun's build are unchanged.
 - No em dash character anywhere.
+- **One name.** Everything LP6 creates is named `learners-permit-demo`, the repo's name: the Worker, the local image tag, the Neon project, the Anthropic key, and Scott's local clone (renamed from its old folder name before Gate 1). Where a system allows no hyphen, it is `learners_permit_demo`. Two names stay as they are, because changing them changes the app or its tests: the MCP server's name, `learners-permit-mcp`, which clients see, and the CI database names. The custom hostname is `permit.reasinger.net` (goals Q2).
 - Every new test name starts with the requirement ID it verifies, for example `LP6-R1: ...`. Tests assert literals (standard rule 12).
 - New tests go in one new file, `tests/cloudflare.spec.js`, in project `api`, taking `test` from `@playwright/test`. It reads files and calls `forApp` directly: no browser, no server.
 
@@ -100,7 +101,7 @@ A comment above `vars` says these are the live limits of D-004. A comment at the
 **E. CI job `image`.** Outcome: every pull request builds the image and proves it starts, fails closed and serves the app. In `.github/workflows/ci.yml`, after job `test`, add job `image`: `runs-on: ubuntu-latest`, `timeout-minutes: 3`, a `postgres:16` service as in `test` (database `learners_permit_image`), `DATABASE_URL` pointing at it on 127.0.0.1, and these steps:
 
 1. `actions/checkout`, pinned to the same SHA as in `test`, with `persist-credentials: false`.
-2. `Build the image`: `docker build -t learners-permit-image .`
+2. `Build the image`: `docker build -t learners-permit-demo .`
 3. `The image refuses to start without SESSION_SECRET`: run it with `--network host` and only `DATABASE_URL`; the step passes only if it exits 1 and its output contains `Refusing to start: SESSION_SECRET is unset or still the development default in production.`
 4. `The image serves the page and the state as a non-root user`: run it detached as `app` with `DATABASE_URL` and `SESSION_SECRET=ci-image-secret-not-for-production`; poll `GET /` up to 50 times, 200 ms apart; then `GET /` with a cookie jar, `GET /api/state` with that jar must return exactly `{"reviewed":[],"revokedCategories":[]}`, and `docker exec app whoami` must print `node`.
 5. `Container log on failure`, `if: failure()`: `docker logs app || true`.
@@ -146,7 +147,7 @@ M6 and M10 should also fail CI job `image`. The builder notes, for each, whether
 1. **CI:** both jobs pass on the gate's pull request. Job `test`: all 119 tests, no retries, under 3 minutes. Job `image`: under 3 minutes.
 2. **Fault check:** M1 to M10 on Scott's desktop (Windows, Postgres 16 in Docker). Results recorded fault by fault in the as-built note.
 3. **Run time and flake check (standard rules 9, 13 and 15):** on Scott's desktop, on **Node 20**, run `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test` three times, timing the whole command. The median must be under 60 seconds, and no test may fail in any run. Record all three times, the median and `node -v`. If any test fails, stop and report it. Do not rerun to get a pass.
-4. **The image on Scott's desktop:** `docker build -t learners-permit-image .` succeeds, and a container from it, run against the `lp-pg` database with a `SESSION_SECRET`, answers `GET /` with 200. Record the image size.
+4. **The image on Scott's desktop:** `docker build -t learners-permit-demo .` succeeds, and a container from it, run against the `lp-pg` database with a `SESSION_SECRET`, answers `GET /` with 200. Record the image size.
 5. **Diff review:** the only files changed are `Dockerfile`, `.dockerignore`, `cloudflare/client-ip.js`, `cloudflare/worker.mjs`, `wrangler.jsonc`, `.github/workflows/ci.yml`, `.github/workflows/burst-spend-check.yml`, `playwright.config.js` (the one `testMatch` line), `tests/suite.spec.js` (the one `API_FILES` line), the new `tests/cloudflare.spec.js` and the as-built note.
 6. **Before merge,** Scott and chat Claude review the fault results.
 
@@ -154,11 +155,11 @@ Merging Gate 1 deploys nothing to Cloudflare, since Workers Builds is not yet co
 
 ## 4. Gate 2: cutover (Scott, with commands from chat)
 
-Chat gives Scott each command whole and ready to paste, at the time, in PowerShell from `C:\Users\sreas\GitHubRepo\learners-permit-app` on main after Gate 1 merges. Docker Desktop must be running for step 4. Upsun is not touched in this gate.
+Chat gives Scott each command whole and ready to paste, at the time, in PowerShell from his local clone, `learners-permit-demo` (section 2), on main after Gate 1 merges. Docker Desktop must be running for step 4. Upsun is not touched in this gate.
 
 1. **Cloudflare:** the Workers Paid plan on Scott's account (Containers need it). Then check where `reasinger.net`'s DNS is served. A Worker custom domain needs the domain's zone on Scott's Cloudflare account. If it is not there yet, adding it means changing the domain's nameservers at its registrar, and every existing record, above all the mail (MX) records and the records the main site uses, must be in the Cloudflare zone before the nameservers change. Chat gives the check and, if needed, the move as exact steps, with a record-by-record comparison before the switch. This must be done before Gate 3; it does not block steps 2 to 8.
-2. **Neon (goals Q1):** a project on the free plan, Postgres 16, region AWS US East (Ohio). Keep its connection string for `pg` (with `sslmode=require`). Nothing is created in it by hand: `initDb()` makes the table on the app's first start.
-3. **Anthropic:** a new API key for the Cloudflare deployment, in the same workspace as the current key, and Scott confirms the console spend cap covers it. The Upsun key is revoked when Upsun is retired.
+2. **Neon (goals Q1):** a project named `learners-permit-demo` on the free plan, Postgres 16, region AWS US East (Ohio), with a database named `learners_permit_demo` (Postgres names take no hyphen). Keep its connection string for `pg` (with `sslmode=require`). Nothing is created in it by hand: `initDb()` makes the table on the app's first start.
+3. **Anthropic:** a new API key named `learners-permit-demo` for the Cloudflare deployment, in the same workspace as the current key, and Scott confirms the console spend cap covers it. The Upsun key is revoked when Upsun is retired.
 4. **First deploy:** `npx wrangler@4.171.1 login`, then `npx wrangler@4.171.1 deploy` from Scott's desktop. The Worker answers 503 until the secrets are set, because the app refuses to start without `SESSION_SECRET`.
 5. **Secrets:** `npx wrangler@4.171.1 secret put` for `ANTHROPIC_API_KEY`, `DATABASE_URL`, `SESSION_SECRET` and `ADMIN_RESET_TOKEN`. The last two are new random values made with Node's `crypto.randomBytes(32)` and piped straight in, so they never show on screen.
 6. **Workers Builds:** connect the Worker to `ironfis1/learners-permit-demo`, branch `main`, deploy command `npx wrangler deploy`, builds for other branches turned off. From here on, a merge to main deploys to Cloudflare, as it does to Upsun.
