@@ -14,6 +14,7 @@
 // completion, so it swaps the block for a real (mocked) response.
 const { test, expect } = require("./support/test");
 const { resetState, mockRecommendation, blockRecommendation } = require("./helpers");
+const { signedFor } = require("./support/signing");
 
 test.beforeEach(async ({ page }) => {
   await blockRecommendation(page);
@@ -164,6 +165,22 @@ test.describe("Group H - Audit Trail", () => {
     });
     const thirdEntryStageLabel = page.locator(".audit-row").nth(0).locator(".right span").last();
     await expect(thirdEntryStageLabel).toHaveText("Supervised");
+  });
+
+  test("H5: a review made while the page's first state fetch is in flight appears in the audit trail once", async ({ page }) => {
+    // Hold GET /api/state 700 ms, so the server answers it after the review below is stored.
+    await page.route("**/api/state", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await resetState(page);
+    const signed = await signedFor(page, 1, { recommendation: "x", reasoning: "y", confidence: 80 });
+    await page.evaluate(async (rec) => {
+      state[1].recommendation = rec;
+      await review(1, true);
+    }, signed);
+    await page.waitForLoadState("networkidle");
+    expect(await page.locator(".audit-row").count()).toBe(1);
   });
 });
 

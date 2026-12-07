@@ -1211,6 +1211,9 @@ hydrateFromServer().finally(()=>{
   // from persisted history - resume draining immediately rather than
   // waiting on the visitor to touch something.
   maybeAutoDrainAll();
+  // Hydration is done and the first render has run: tests wait for this
+  // before they act, so a late GET /api/state cannot add a row twice.
+  document.documentElement.dataset.hydrated = "true";
 });
 </script>
 </body>
