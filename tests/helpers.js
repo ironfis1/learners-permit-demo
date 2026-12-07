@@ -26,6 +26,15 @@ async function resetState(page) {
     }
   });
   await page.reload();
+  await waitForHydration(page);
+}
+
+// The page's first GET /api/state can still be in flight when reload()
+// resolves. A review stored before the server answers it comes back in that
+// answer and is added to the audit trail a second time. Wait until the page
+// has hydrated and rendered (public/index.html sets data-hydrated on <html>).
+async function waitForHydration(page) {
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
 }
 
 // TestPlan v4 (3-tier automation model): Supervised and Licensed both fetch
