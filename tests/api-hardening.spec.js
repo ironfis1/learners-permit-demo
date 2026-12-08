@@ -12,6 +12,7 @@
 const { test, expect } = require("@playwright/test");
 const { Pool } = require("pg");
 const { startStub, startApp } = require("./support/lp1-servers");
+const { RUNTIME } = require("./support/runtime");
 const { resetState } = require("./helpers");
 const { signedReview, signedAnswer } = require("./support/signing");
 
@@ -44,7 +45,7 @@ function ipFor(host) {
 }
 
 async function client(playwright, baseURL, ip) {
-  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip, "CF-Connecting-IP": ip } });
   const res = await ctx.get("/");
   expect(res.ok()).toBeTruthy();
   return ctx;
@@ -386,6 +387,8 @@ test("LP1-R15: a confidence containing an img onerror payload renders as text in
 });
 
 test.describe("LP1-R16: SESSION_SECRET fails closed in production", () => {
+  test.skip(RUNTIME === "workerd", "On Cloudflare's runtime D-005 is checked by LP6-R5.");
+
   const refused = [
     ["unset", undefined],
     ["empty", ""],

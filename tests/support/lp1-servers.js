@@ -10,6 +10,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { RUNTIME, wranglerDev, plain } = require("./runtime");
 
 const SERVER = path.join(__dirname, "..", "..", "src", "server.js");
 
@@ -78,7 +79,12 @@ async function startStub() {
 // Starts node src/server.js on a free port with a minimal env (only what the
 // test passes, plus what Windows needs to run node), from an empty temp
 // directory so dotenv finds no .env file.
-async function startApp(env) {
+//
+// LP6 change J: under LP_RUNTIME=workerd it starts the Worker instead
+// (startWorker below). options.persistTo shares the Worker's Durable Object
+// storage between two starts; options.config runs another wrangler config.
+async function startApp(env, options = {}) {
+  if (RUNTIME === "workerd") return startWorker(env, options);
   const port = await freePort();
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "lp1-app-"));
   const base = {};
@@ -126,6 +132,75 @@ async function startApp(env) {
   }
 
   return { url, port, ready, stop, exited, output: () => output, hasExited: () => exitCode !== undefined };
+}
+
+// The Worker under `wrangler dev` on a free port, with the test's env as Worker
+// variables, in its own process group so stop() ends wrangler and workerd
+// together. Same shape as startApp's Node result.
+async function startWorker(env, options) {
+  const port = await freePort();
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "lp6-worker-"));
+  const run = wranglerDev(port, env, options.persistTo || cwd, options.config);
+  const parts = run.command.split(/\s+/).filter(Boolean);
+  const child = spawn(parts[0], parts.slice(1).concat(run.args), {
+    cwd,
+    env: run.env,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  let exitCode;
+  const exited = new Promise((resolve) =>
+    child.on("exit", (code, signal) => {
+      exitCode = code === null ? signal : code;
+      resolve(exitCode);
+    })
+  );
+  const url = "http://127.0.0.1:" + port;
+  const readyLine = "Ready on " + url;
+
+  // Resolves true once wrangler reports Ready on this port and the Worker
+  // answers HTTP (any status: a Worker refusing under D-005 answers 503),
+  // false if it exits first. Waiting for wrangler's line, not only for an
+  // answer, keeps another process that briefly holds the port from answering.
+  async function ready(timeoutMs = 60000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (exitCode !== undefined) return false;
+      if (plain(output).includes(readyLine)) {
+        try {
+          await fetch(url + "/");
+          return true;
+        } catch (err) {
+          // not answering yet
+        }
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("Worker on port " + port + " neither became ready nor exited in " + timeoutMs + " ms:\n" + plain(output));
+  }
+
+  function signal(name) {
+    try {
+      process.kill(-child.pid, name);
+    } catch (err) {
+      // the group has already gone
+    }
+  }
+
+  async function stop() {
+    if (exitCode === undefined) {
+      signal("SIGTERM");
+      const timer = setTimeout(() => signal("SIGKILL"), 5000);
+      await exited;
+      clearTimeout(timer);
+    }
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+
+  return { url, port, ready, stop, exited, output: () => plain(output), hasExited: () => exitCode !== undefined };
 }
 
 module.exports = { startStub, startApp };

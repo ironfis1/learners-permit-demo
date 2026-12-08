@@ -84,9 +84,10 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  # LP6 change E (docs/build/LP6.md): every pull request builds the image and
-  # proves it starts, fails closed (D-005) and serves the app as a non-root user.
-  image:
+  # LP6 change K (docs/build/LP6.md): the whole suite, including the tests that
+  # start their own servers, against the app as a Cloudflare Worker under
+  # `wrangler dev` with a local Postgres (tests/support/runtime.js).
+  workerd:
     runs-on: ubuntu-latest
     timeout-minutes: 3
 
@@ -96,7 +97,7 @@ jobs:
         env:
           POSTGRES_USER: testuser
           POSTGRES_PASSWORD: testpass
-          POSTGRES_DB: learners_permit_image
+          POSTGRES_DB: learners_permit_workerd
         ports:
           - 5432:5432
         options: >-
@@ -106,53 +107,51 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgres://testuser:testpass@127.0.0.1:5432/learners_permit_image
+      DATABASE_URL: postgres://testuser:testpass@127.0.0.1:5432/learners_permit_workerd
+      PORT: 3100
+      LP_RUNTIME: workerd
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - name: Build the image
-        run: docker build -t learners-permit-demo .
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+          cache: "npm"
 
-      - name: The image refuses to start without SESSION_SECRET
-        run: |
-          set +e
-          OUT=$(docker run --rm --network host -e DATABASE_URL learners-permit-demo 2>&1)
-          CODE=$?
-          set -e
-          echo "$OUT"
-          if [ "$CODE" -ne 1 ]; then
-            echo "::error title=Image did not refuse to start::expected exit 1, got $CODE"
-            exit 1
-          fi
-          if ! printf '%s\n' "$OUT" | grep -qF "Refusing to start: SESSION_SECRET is unset or still the development default in production."; then
-            echo "::error title=Image did not refuse to start::the D-005 refusal line is missing from the output"
-            exit 1
-          fi
+      - name: Install dependencies
+        run: npm ci
 
-      - name: The image serves the page and the state as a non-root user
-        run: |
-          docker run -d --name app --network host -e DATABASE_URL -e SESSION_SECRET=ci-image-secret-not-for-production learners-permit-demo
-          for i in $(seq 1 50); do
-            if curl -fs -o /dev/null http://127.0.0.1:8080/; then break; fi
-            sleep 0.2
-          done
-          curl -fsS -c jar.txt -o /dev/null http://127.0.0.1:8080/
-          STATE=$(curl -fsS -b jar.txt http://127.0.0.1:8080/api/state)
-          echo "GET /api/state: $STATE"
-          if [ "$STATE" != '{"reviewed":[],"revokedCategories":[]}' ]; then
-            echo "::error title=Unexpected state::$STATE"
-            exit 1
-          fi
-          WHO=$(docker exec app whoami)
-          echo "whoami: $WHO"
-          if [ "$WHO" != "node" ]; then
-            echo "::error title=Image does not run as node::whoami printed $WHO"
-            exit 1
-          fi
+      - name: Read the Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
-      - name: Container log on failure
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Playwright system dependencies
+        run: npx playwright install-deps chromium
+
+      - name: Download Playwright browser
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+
+      - name: Fetch wrangler
+        run: npx -y wrangler@4.171.1 --version
+
+      - name: Run the whole suite against the Worker
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
         if: failure()
-        run: docker logs app || true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-workerd
+          path: playwright-report/
+          retention-days: 14

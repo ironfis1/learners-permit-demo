@@ -86,6 +86,10 @@ jobs:
           # LP6 change F: a visitor who writes their own X-Forwarded-For must not
           # escape the per-IP limit that visitors A and B used up from this runner.
           if [ "$SPOOF" = "true" ]; then
+            # LP6 change M: visitor B's fast 429s open the Worker's 10-second
+            # burst window, so wait it out; visitor C must then be refused by
+            # the per-IP limit itself, not by the burst guard.
+            sleep 11
             echo "=== Visitor C (own X-Forwarded-For) ==="
             JAR="cookies-C.txt"
             rm -f "$JAR"
@@ -102,6 +106,11 @@ jobs:
             echo "::notice title=Visitor C call 1::HTTP_STATUS:${CODE:-none}"
             if [ "$CODE" != "429" ]; then
               echo "::error title=Visitor C escaped the per-IP limit::HTTP ${CODE:-none} from POST $BASE_URL/api/recommendation with X-Forwarded-For 192.0.2.77; expected 429"
+              exit 1
+            fi
+            if ! grep -qF '"Rate limit reached for this network. Try again later."' /tmp/body_C.json; then
+              BODY=$(cat /tmp/body_C.json 2>/dev/null | tr '\n' ' ' | cut -c1-400)
+              echo "::error title=Visitor C was not refused by the per-IP limit::429 without the per-IP message from POST $BASE_URL/api/recommendation  BODY: $BODY"
               exit 1
             fi
           fi

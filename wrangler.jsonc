@@ -1,45 +1,57 @@
-// LP6 change D (docs/build/LP6.md): the Cloudflare deployment, described in the repo.
-// Secrets (ANTHROPIC_API_KEY, SESSION_SECRET, ADMIN_RESET_TOKEN, DATABASE_URL) are
-// set with `wrangler secret put`, never here.
+// LP6 change I (docs/build/LP6.md, docs/decisions.md D-015): the demo as one
+// Cloudflare Worker, described in the repo.
+// Secrets (ANTHROPIC_API_KEY, SESSION_SECRET, ADMIN_RESET_TOKEN) are set with
+// `wrangler secret put`, never here.
 // Whole-line comments only, so a test can strip them and parse the rest as JSON.
-// max_instances is not set: Wrangler rejects it for Durable Object-managed
-// containers, and the single Durable Object name "main" keeps it to one container.
 {
   "name": "learners-permit-demo",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "containers": [
+  // Express reads __dirname while it loads, and Cloudflare's runtime does not
+  // set it. Static files never go through Express there (see "assets").
+  "define": {
+    "__dirname": "\"/bundle\""
+  },
+  // The page and its files. "/" goes to the Worker first, so the app issues the
+  // session cookie on the page's first load (cloudflare/worker.mjs, change G).
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/"]
+  },
+  // Postgres on Neon. Gate 2 puts the real id here. Query caching is off on the
+  // configuration, so a visitor never sees stale state after a review.
+  "hyperdrive": [
     {
-      "class_name": "App",
-      "scheduling_policy": "durable_object",
-      "images": {
-        "base": {
-          "dockerfile": "./Dockerfile"
-        }
-      }
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000"
     }
   ],
+  // One set of rate-limit counters for every copy of the Worker.
   "durable_objects": {
     "bindings": [
       {
-        "name": "APP",
-        "class_name": "App"
+        "name": "LIMITS",
+        "class_name": "Limits"
       }
     ]
   },
-  "exports": {
-    "App": {
-      "type": "durable-object",
-      "storage": "sqlite"
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Limits"]
     }
-  },
+  ],
   // The hourly reset, every hour on the hour.
   "triggers": {
     "crons": ["0 * * * *"]
   },
-  // The live limits of D-004 (docs/decisions.md).
+  // The Worker's burst guard (change F) and the live limits of D-004
+  // (docs/decisions.md).
   "vars": {
+    "RATE_LIMIT_BURST_PER_10_SECONDS": "60",
     "RATE_LIMIT_PER_SESSION_PER_HOUR": "100",
     "RATE_LIMIT_PER_IP_PER_HOUR": "100",
     "RATE_LIMIT_RECOMMENDATIONS_PER_HOUR": "150",

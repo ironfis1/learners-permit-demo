@@ -50,7 +50,7 @@ function ipFor(host) {
 async function client(playwright, baseURL, ip, { session = true } = {}) {
   const ctx = await playwright.request.newContext({
     baseURL,
-    extraHTTPHeaders: { "X-Forwarded-For": ip },
+    extraHTTPHeaders: { "X-Forwarded-For": ip, "CF-Connecting-IP": ip },
   });
   if (session) {
     const res = await ctx.get("/");
