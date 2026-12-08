@@ -1,4 +1,5 @@
 const rateLimit = require("express-rate-limit");
+const { storeFor } = require("./limitStore");
 
 const HOUR_MS = 1000 * 60 * 60;
 
@@ -8,6 +9,7 @@ const HOUR_MS = 1000 * 60 * 60;
 // being easy to churn the way an IP can be.
 const perSessionLimiter = rateLimit({
   windowMs: HOUR_MS,
+  store: storeFor("perSessionLimiter"),
   max: Number(process.env.RATE_LIMIT_PER_SESSION_PER_HOUR || 15),
   standardHeaders: true,
   legacyHeaders: false,
@@ -20,6 +22,7 @@ const perSessionLimiter = rateLimit({
 // it's meant to catch abuse patterns, not normal multi-tab browsing.
 const perIpLimiter = rateLimit({
   windowMs: HOUR_MS,
+  store: storeFor("perIpLimiter"),
   max: Number(process.env.RATE_LIMIT_PER_IP_PER_HOUR || 30),
   standardHeaders: true,
   legacyHeaders: false,
@@ -31,6 +34,7 @@ const perIpLimiter = rateLimit({
 // recommendation route's limit (or the reverse).
 const perIpReviewLimiter = rateLimit({
   windowMs: HOUR_MS,
+  store: storeFor("perIpReviewLimiter"),
   max: Number(process.env.RATE_LIMIT_REVIEW_PER_IP_PER_HOUR || 300),
   standardHeaders: true,
   legacyHeaders: false,
@@ -42,6 +46,7 @@ const perIpReviewLimiter = rateLimit({
 // perIpLimiter, so a call another limiter refused never uses it up.
 const recommendationCeiling = rateLimit({
   windowMs: HOUR_MS,
+  store: storeFor("recommendationCeiling"),
   max: Number(process.env.RATE_LIMIT_RECOMMENDATIONS_PER_HOUR || 150),
   standardHeaders: false,
   legacyHeaders: false,
@@ -54,6 +59,7 @@ const recommendationCeiling = rateLimit({
 // (or the reverse).
 const perIpMcpLimiter = rateLimit({
   windowMs: HOUR_MS,
+  store: storeFor("perIpMcpLimiter"),
   max: Number(process.env.RATE_LIMIT_MCP_PER_IP_PER_HOUR || 60),
   standardHeaders: true,
   legacyHeaders: false,

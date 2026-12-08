@@ -12,6 +12,7 @@
 const { test, expect } = require("@playwright/test");
 const { Pool } = require("pg");
 const { startStub, startApp } = require("./support/lp1-servers");
+const { RUNTIME } = require("./support/runtime");
 const { resetState } = require("./helpers");
 const { signedReview, signedAnswer } = require("./support/signing");
 
@@ -44,7 +45,7 @@ function ipFor(host) {
 }
 
 async function client(playwright, baseURL, ip) {
-  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip, "CF-Connecting-IP": ip } });
   const res = await ctx.get("/");
   expect(res.ok()).toBeTruthy();
   return ctx;
@@ -342,7 +343,11 @@ test("LP1-R15: a recommendation, reasoning and error containing an img onerror p
   // 3. The expanded audit trail detail, rendered from the stored row after a reload.
   await page.evaluate((id) => selectDecision(id), 1);
   await page.locator(".review-btn.correct").click();
+  // LP6: the page shows the row before its POST lands, so wait for the stored
+  // review before reloading; otherwise the reload can read the state first.
+  const stored = page.waitForResponse((r) => r.url().endsWith("/api/review") && r.request().method() === "POST");
   await page.locator(".review-btn.exec-confirmed").click();
+  expect((await stored).status()).toBe(201);
   await expect(page.locator("#audit-list .audit-row")).toHaveCount(1);
   await page.reload();
   await page.locator("#audit-list .audit-summary").first().click();
@@ -386,6 +391,8 @@ test("LP1-R15: a confidence containing an img onerror payload renders as text in
 });
 
 test.describe("LP1-R16: SESSION_SECRET fails closed in production", () => {
+  test.skip(RUNTIME === "workerd", "On Cloudflare's runtime D-005 is checked by LP6-R5.");
+
   const refused = [
     ["unset", undefined],
     ["empty", ""],

@@ -71,13 +71,18 @@ app.use((err, req, res, next) => {
 });
 
 async function start() {
-  try {
-    await initDb();
-  } catch (err) {
-    console.error(
-      "Database init failed - /api/state, /api/review, and /api/admin/reset will return 502 until this is fixed:",
-      err.message
-    );
+  // LP6 change B: on Cloudflare no network call may run while the code loads,
+  // so the Worker (cloudflare/setup.mjs sets LP_WORKER) leaves the table to the
+  // first query.
+  if (!globalThis.LP_WORKER) {
+    try {
+      await initDb();
+    } catch (err) {
+      console.error(
+        "Database init failed - /api/state, /api/review, and /api/admin/reset will return 502 until this is fixed:",
+        err.message
+      );
+    }
   }
 
   app.listen(PORT, () => {

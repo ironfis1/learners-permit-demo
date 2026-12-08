@@ -67,12 +67,41 @@ ALTER TABLE decisions_log
   ADD COLUMN IF NOT EXISTS auto_verification BOOLEAN NOT NULL DEFAULT false;
 `;
 
-async function initDb() {
-  await query(CREATE_TABLE_SQL);
-  await query(ADD_VERIFIED_EXECUTION_COLUMN_SQL);
-  await query(ADD_SESSION_ID_COLUMN_SQL);
-  await query(ADD_AUTO_PROVENANCE_COLUMNS_SQL);
-  console.log("decisions_log table ready (with verified_execution, session_id, auto_judgment, auto_verification columns).");
+// LP6 change B (docs/build/LP6.md): the table is made by the first query in each
+// process or Worker copy (src/db/pool.js), on its own client, in one
+// transaction. ALTER TABLE takes an exclusive lock even when the column already
+// exists, and without the advisory lock, copies whose first queries run at once
+// fail with "relation already exists" (the LP6 scratch run reproduced it 10
+// times in 10). The lock makes them take turns; the column check lets every
+// copy after the first skip the statements.
+async function ensureSchema(client) {
+  await client.query("BEGIN");
+  try {
+    await client.query("SELECT pg_advisory_xact_lock(6006)");
+    const found = await client.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND table_name = 'decisions_log'
+         AND column_name = 'auto_verification'`
+    );
+    if (found.rows.length === 0) {
+      await client.query(CREATE_TABLE_SQL);
+      await client.query(ADD_VERIFIED_EXECUTION_COLUMN_SQL);
+      await client.query(ADD_SESSION_ID_COLUMN_SQL);
+      await client.query(ADD_AUTO_PROVENANCE_COLUMNS_SQL);
+      console.log("decisions_log table ready (with verified_execution, session_id, auto_judgment, auto_verification columns).");
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    // The original error is the one worth reporting, even if ROLLBACK fails too.
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  }
 }
 
-module.exports = { initDb };
+// The first query runs ensureSchema, so this makes sure the table exists.
+async function initDb() {
+  await query("SELECT 1");
+}
+
+module.exports = { initDb, ensureSchema };

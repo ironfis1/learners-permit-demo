@@ -20,7 +20,7 @@ function ipFor(host) {
 }
 
 test("LP4-R1: the page's CATEGORIES and SCENARIOS deep-equal the server's copies, and no two server scenarios share an id", async ({ page }) => {
-  await page.setExtraHTTPHeaders({ "X-Forwarded-For": ipFor(1) });
+  await page.setExtraHTTPHeaders({ "X-Forwarded-For": ipFor(1), "CF-Connecting-IP": ipFor(1) });
   await page.goto("/");
   const pageCopy = await page.evaluate(() => ({ categories: CATEGORIES, scenarios: SCENARIOS }));
   expect(pageCopy.categories).toEqual(CATEGORIES);
@@ -71,7 +71,7 @@ function parseMcp(raw) {
 }
 
 test("LP4-R3: tools/list gives get_permit_status and get_audit_trail the five category enums and descriptions", async ({ playwright, baseURL }) => {
-  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ipFor(2) } });
+  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ipFor(2), "CF-Connecting-IP": ipFor(2) } });
   try {
     const res = await ctx.post("/mcp", {
       headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
@@ -143,7 +143,7 @@ const DELIVERY_TITLES = {
 };
 
 test("LP4-R5: from a reset demo, Judgment takes Software Delivery to Licensed and the unattended sweep revokes it on gate 29", async ({ page }) => {
-  await page.setExtraHTTPHeaders({ "X-Forwarded-For": ipFor(3) });
+  await page.setExtraHTTPHeaders({ "X-Forwarded-For": ipFor(3), "CF-Connecting-IP": ipFor(3) });
   await mockRecommendation(page, {
     recommendation: "Approve the gate.",
     reasoning: "The record matches the claim.",
@@ -210,7 +210,7 @@ test("LP4-R5: from a reset demo, Judgment takes Software Delivery to Licensed an
 });
 
 test("LP4-R6: a Software Delivery revoke leaves the other four categories' stages and track records unchanged", async ({ page }) => {
-  await page.setExtraHTTPHeaders({ "X-Forwarded-For": ipFor(4) });
+  await page.setExtraHTTPHeaders({ "X-Forwarded-For": ipFor(4), "CF-Connecting-IP": ipFor(4) });
   await blockRecommendation(page);
   await resetState(page);
   const others = () =>

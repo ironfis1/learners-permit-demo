@@ -99,3 +99,75 @@ For M6 and M10: CI job `image` was not run against this fault here; chat ran the
 | `docker exec lp6-image whoami` | `node` |
 
 The container was then removed with `docker rm -f lp6-image`. Nothing was deployed and wrangler was not run.
+
+## Revision 2, Gate 1
+
+**Branch:** `build/LP6-gate1-rev2`, from main at 54c8ed8. Built from `docs/build/LP6.md` revision 2, sections 2 and 3.
+
+### What was built
+
+- **A. `iconv-lite` pinned.** `package.json` gains `"overrides": { "iconv-lite": "0.7.3" }`. `npm install` left one copy in `package-lock.json`, `node_modules/iconv-lite` at 0.7.3; the MCP SDK's nested copy and Express's 0.4.24 are gone. No other lockfile entry changed.
+- **B. The table and the database connection.** `src/db/pool.js` has no pool: `query(text, params)` reads `DATABASE_URL` at call time, opens a `pg` `Client`, runs the query and closes the client in a `finally`. The first call in each process or Worker copy first runs `ensureSchema` on its own client and sets a module flag once it succeeds. It exports `query` only. `src/db/init.js` keeps the four statements and adds `ensureSchema(client)`: `BEGIN`, `SELECT pg_advisory_xact_lock(6006)`, the `information_schema.columns` check for `auto_verification` in `current_schema()`, the four statements and the existing log line only when the column is missing, `COMMIT`, and `ROLLBACK` and rethrow on any error, with the comment the spec names. `initDb()` is `query("SELECT 1")`; `src/db/seed.js` is unchanged. `src/server.js` skips `initDb()` when `globalThis.LP_WORKER` is set; the D-005 check and `process.exit(1)` are unchanged.
+- **C. One set of rate-limit counters.** New `src/middleware/limitStore.js` with `storeFor(limiterName)` and the `DurableObjectStore` class as specified (`localKeys = false`, `prefix` the limiter name plus `:`, `init` keeps `windowMs`, `increment`, `decrement` and `resetKey` call `hit`, `undo` and `clear` on `LP_LIMITS.getByName("limits")`). Each of the five limiters in `src/middleware/rateLimit.js` gains `store: storeFor("<its const name>")` and nothing else. New `cloudflare/limits.mjs`: `Limits extends DurableObject`, SQLite table `hits` as specified, `hit`, `undo` (never below 0) and `clear`.
+- **D.** New `cloudflare/setup.mjs`: sets `globalThis.LP_WORKER = true` and `globalThis.LP_LIMITS = env.LIMITS` from `cloudflare:workers`; it does not touch Hyperdrive.
+- **E to H. The Worker.** `cloudflare/worker.mjs` rewritten: imports `./setup.mjs`, `httpServerHandler` from `cloudflare:node`, `forApp` from `./client-ip.js` (unchanged) and `../src/server.js`, in that order; re-exports `Limits`; `httpServerHandler({ port: 3000 })`. `fetch` runs, in order: the D-005 refusal (503, the exact body, `content-type: application/json`, no `Set-Cookie`, the log line once per copy); `process.env.DATABASE_URL` from `env.HYPERDRIVE.connectionString` when the binding exists; the burst guard for `/api/` paths and `/mcp` (per `CF-Connecting-IP` or `"unknown"`, 10-second windows, limit from `RATE_LIMIT_BURST_PER_10_SECONDS`, the exact 429 body, map cleared past 10,000 addresses, with the comment that it is not a spend limit); `GET` and `HEAD` on `/` from `env.ASSETS` with each `Set-Cookie` from the app's answer, whose body is cancelled; otherwise the app's answer to `forApp(request)`. `scheduled` runs the refusal (throws), sets `DATABASE_URL`, sends `POST http://app/api/admin/reset` with `X-Admin-Token` through the app, and throws `Hourly reset failed with status <n>` unless 2xx.
+- **I. `wrangler.jsonc`** rewritten with exactly the thirteen keys and values of change I, whole-line comments only, the secrets comment at the top and the `define` and `hyperdrive` comments. `.gitignore` gains `.wrangler/`.
+- **J. The suite on either runtime.** New `tests/support/runtime.js` (`RUNTIME`, the Windows refusal, `wranglerDev`, `plain`). `tests/support/lp1-servers.js`: `startApp(env, options = {})` starts the Worker under `workerd` as its own process group and is unchanged on Node. `playwright.config.js`: the settings moved to `TEST_ENV`, unchanged; under `workerd` the webServer is `wrangler dev` with `DATABASE_URL` and `RATE_LIMIT_BURST_PER_10_SECONDS` `"100000"`, a fresh temp folder, waiting on `/api/state`, 60 seconds, no reuse. `CF-Connecting-IP` is set beside `X-Forwarded-For` in `tests/api-security.spec.js`, `tests/api-hardening.spec.js`, `tests/mcp-security.spec.js` and `tests/categories.spec.js`. The LP1-R16 describe block is skipped under `workerd` with the spec's reason.
+- **K. CI.** Job `image` removed. Job `workerd` added after `test`, as specified: Postgres 16 with `learners_permit_workerd`, the same pinned actions, Node 20, `npm ci`, the Playwright cache and install steps, `Fetch wrangler`, `Run the whole suite against the Worker`, `playwright-report-workerd` on failure, `timeout-minutes: 3`, env `DATABASE_URL`, `PORT: 3100` and `LP_RUNTIME: workerd`. Job `test` is unchanged.
+- **L.** `Dockerfile` and `.dockerignore` deleted.
+- **M.** `burst-spend-check.yml`: `sleep 11` before visitor C, and visitor C passes only on 429 with `"Rate limit reached for this network. Try again later."` in the body.
+- **Tests.** `tests/cloudflare.spec.js` rewritten with LP6-R1 to LP6-R10 of section 3.2, project `api`. LP6-R1 is revision 1's test, unchanged. LP6-R5 to R7, R9 and R10 call `test.skip` on Node with the spec's reason.
+
+### Step 3: full run
+
+SARHOMEPC, Windows 11 Home, Postgres 16.15 in Docker (`lp-pg`), `DATABASE_URL=postgres://testuser:testpass@localhost:5432/learners_permit_ci`, `LP_RUNTIME` unset, `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test` once: **120 passed, 7 skipped, 0 failed** (Playwright 31.0 s). The seven skipped are LP6-R5 (three), R6, R7, R9 and R10.
+
+### Fault check (section 3.3, Node faults)
+
+Same machine and command. Each fault applied alone to the committed build (3ee89c7), the full suite run once, then reverted with `git checkout -- <file>`; `git status` was clean after every revert. "Did not run" is the `browser` project, skipped behind a failure in project `api` (D-007).
+
+| Fault | Change | Passed | Failed | Skipped | Did not run | Failed test |
+|---|---|---|---|---|---|---|
+| M2 | `cloudflare/client-ip.js`: the `X-Forwarded-For` delete removed and `set` changed to `append`, so `CF-Connecting-IP` is appended to the visitor's header | 62 | 1 | 7 | 57 | LP6-R1 |
+| M4 | `wrangler.jsonc`: `RATE_LIMIT_PER_IP_PER_HOUR` `"30"` | 62 | 1 | 7 | 57 | LP6-R2 |
+| M7 | `wrangler.jsonc`: `triggers` and its comment line removed | 62 | 1 | 7 | 57 | LP6-R2 |
+| M9 | `src/db/init.js`: the `pg_advisory_xact_lock(6006)` line removed | 62 | 1 | 7 | 57 | LP6-R3 |
+| M11 | `package.json`: `overrides` removed (lockfile untouched) | 62 | 1 | 7 | 57 | LP6-R4 |
+| M14 | `wrangler.jsonc`: `"LP_ANTHROPIC_BASE_URL": "http://127.0.0.1:1"` added to `vars` | 62 | 1 | 7 | 57 | LP6-R2 |
+
+Each fault failed the LP6 test the table in 3.3 names, and no other test. The `workerd` faults (M1, M3, M5, M6, M8, M10, M12, M13) are chat's, in its Linux sandbox (section 3.3).
+
+### Run time and flake check (section 3.4 item 3)
+
+Same machine. `npx -y -p node@20 -- node -v` printed **v20.20.2**. Each run was the step 3 command in PowerShell with `$env:DATABASE_URL` set as above, the whole command timed with `Measure-Command`, on the committed build.
+
+| Run | Measure-Command | Playwright reported | Passed | Skipped | Failed |
+|---|---|---|---|---|---|
+| 1 | 32.99 s | 31.8 s | 120 | 7 | 0 |
+| 2 | 32.67 s | 31.5 s | 120 | 7 | 0 |
+| 3 | 33.94 s | 32.8 s | 120 | 7 | 0 |
+
+**Median:** 32.99 s, under 60 seconds. No test failed in any run; no retries.
+
+### Choices the spec did not dictate
+
+1. **`src/db/pool.js` no longer warns at load when `DATABASE_URL` is unset.** It is read at call time now, and on the Worker it is always unset while the code loads. `src/server.js` still warns in its listen callback.
+2. **A failed `ROLLBACK` in `ensureSchema` is ignored,** so the original error is the one rethrown.
+3. **The burst guard falls back to 60** if `RATE_LIMIT_BURST_PER_10_SECONDS` is missing, so a missing variable never turns the guard off. Windows are per address: each address's window starts with its first call.
+4. **The scheduled handler sends `X-Admin-Token: ""`** when `ADMIN_RESET_TOKEN` is unset, rather than the text `undefined`; the app answers 503 either way and the handler throws. With the refusal it throws an error whose message is the refusal log line.
+5. **`limitStore.js` also exports the `DurableObjectStore` class,** beside `storeFor`. Nothing imports it.
+6. **`Limits.hit`** writes a new or expired row with one `INSERT ... ON CONFLICT DO UPDATE`.
+7. **`startApp` under `workerd`:** `ready()` resolves true once wrangler prints `Ready on http://127.0.0.1:<port>` and the Worker answers HTTP with any status (a refusing Worker answers 503). `stop()` sends SIGTERM to the process group and SIGKILL after 5 seconds. The Worker runs from its own temp folder, also its persistence folder unless `options.persistTo` is given.
+8. **Under `workerd` the shared webServer's command** is `wranglerDev`'s command and arguments joined with POSIX single quotes, since Playwright runs it through a shell.
+9. **CI job `workerd`'s `DATABASE_URL`** uses `127.0.0.1` rather than `localhost`, the host revision 1's `image` job used, so the Worker's local Hyperdrive connection does not depend on how `localhost` resolves.
+10. **LP6-R3** points `DATABASE_URL` at the schema with `options=-c search_path=lp6_r3` in the URL's query, reloads `pool.js` and `init.js` from a cleared `require` cache, runs eight `query("SELECT 1")` with `Promise.allSettled`, counts `decisions_log` in `pg_tables` for that schema, and drops the schema and restores `DATABASE_URL` in a `finally`.
+11. **LP6-R5** sends `tools/list` as the `POST /mcp` body. **LP6-R7** gets each session with `GET /` from the same `CF-Connecting-IP` and asks for scenario 1. **LP6-R10** stores a signed review of scenario 1 with the shared server's secret.
+
+### Deviations
+
+1. **Seven places, not eight.** Change J says `CF-Connecting-IP` goes beside `X-Forwarded-For` in "eight places" across the four files. Main has seven places that set `X-Forwarded-For` for a visitor (one each in `api-security`, `api-hardening` and `mcp-security`, four in `categories`), and all seven were changed. No other test file sets the header.
+2. **The first fault pass was discarded.** In the first pass the build was not yet committed, so `git checkout -- <file>` reverted each file to main and with it this gate's own edits to `wrangler.jsonc`, `src/db/init.js` and `package.json`. M2 and M4 ran on the intact build; M7, M9, M11 and M14 ran on a mixed tree, so those results were not used. The three files were rewritten to the same content, the build was committed locally (3ee89c7) before step 8 so that `git checkout` restores the build, and all six faults were run again. The table above is that second pass. The step 3 run happened before the mix-up, on the same content; the three timing runs, all 120 passed and 7 skipped, ran on the committed build.
+3. **Two commits.** The build is one commit (3ee89c7) and this note a second, because of item 2.
+4. **The `workerd` mode was not run here,** by design (sections 3.3 and 6, item 3). Job `workerd` in CI is its first run.
+5. **Spec revision 3, applied by chat.** CI job `workerd`'s first run on this pull request stopped at "Fetch wrangler": `wrangler` 4.171.1 requires Node 22.12 or newer and the job ran Node 20, as revision 2 specified. Scott approved revision 3 on 2026-12-08; chat changed the job's `node-version` to `"22"` and updated the spec in the same commit. Chat also ran the eight `workerd` faults (M1, M3, M5, M6, M8, M10, M12, M13) and repeated the six Node faults on this branch at bc3b3fd in its Linux sandbox (Node v22.23.5): each was caught by the test 3.3 names (M10 also failed 38 other API tests, M13 kept the suite's server from becoming ready). Clean runs there: Node mode 120 passed, 7 skipped; `workerd` mode 123 passed, 4 skipped.
+6. **Spec revision 4, applied by chat.** CI job `workerd`'s run at 76fadeb gave 65 passed, 1 failed, 4 skipped, 57 did not run, in 152 s. The failure was LP1-R15 timing out after `page.reload()` with no audit row. The page shows the row as soon as the reviewer clicks, before `POST /api/review` is stored, so a reload can read `/api/state` first. Chat reproduced the failure on both runtimes by delaying each `decisions_log` insert by 0.5 s with a database trigger, and the fixed test (wait for the POST to answer 201, then reload) passed on both with the delay in place. The trigger was removed. Scott approved revision 4 on 2026-12-08.

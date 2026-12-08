@@ -1,4 +1,4 @@
-const { Pool } = require("pg");
+const { Client } = require("pg");
 
 // Upsun doesn't inject a single connection-string env var - it exposes
 // discrete POSTGRESQL_* vars per the "postgresql" relationship in
@@ -6,23 +6,37 @@ const { Pool } = require("pg");
 // by Upsun) assembles those into DATABASE_URL, per Upsun's documented
 // pattern for Node apps. Locally, set DATABASE_URL directly in .env against
 // whatever Postgres instance you're using for dev.
-const connectionString = process.env.DATABASE_URL;
+//
+// LP6 change B (docs/build/LP6.md): no pool. Cloudflare's runtime does not let
+// a database connection be shared between requests, so every query opens its
+// own client and closes it. DATABASE_URL is read at call time, because the
+// Worker sets it from its Hyperdrive binding on each request.
 
-if (!connectionString) {
-  console.warn(
-    "No DATABASE_URL set - persistence endpoints will fail until a Postgres connection string is configured."
-  );
+// Set once ensureSchema has succeeded in this process or Worker copy.
+let schemaReady = false;
+
+async function withClient(connectionString, fn) {
+  const client = new Client({ connectionString });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
 }
-
-const pool = connectionString
-  ? new Pool({ connectionString })
-  : null;
 
 async function query(text, params) {
-  if (!pool) {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
     throw new Error("Database is not configured (no connection string).");
   }
-  return pool.query(text, params);
+  if (!schemaReady) {
+    // Required here, not at the top: init.js requires this file for query().
+    const { ensureSchema } = require("./init");
+    await withClient(connectionString, (client) => ensureSchema(client));
+    schemaReady = true;
+  }
+  return withClient(connectionString, (client) => client.query(text, params));
 }
 
-module.exports = { pool, query };
+module.exports = { query };

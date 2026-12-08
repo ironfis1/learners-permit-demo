@@ -43,7 +43,7 @@ function ipFor(host) {
 
 // A request context on one address, with a session from GET /.
 async function client(playwright, baseURL, ip) {
-  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": ip, "CF-Connecting-IP": ip } });
   const res = await ctx.get("/");
   expect(res.ok()).toBeTruthy();
   return ctx;
