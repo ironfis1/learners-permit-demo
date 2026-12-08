@@ -52,6 +52,50 @@ SARHOMEPC, Windows 11, Postgres 16 in Docker (`lp-pg`), each command timed from 
 
 The rule 16 check above was run on Node v26.13.0, before Scott asked for every Playwright command to run on Node 20.
 
-### Desktop acceptance
+### Desktop acceptance (3.4 items 2 to 4)
 
-Section 3.4 items 2 to 4 (fault check M1 to M10, the three timed Node 20 runs, and the image on Scott's desktop) follow in this section.
+**Machine:** SARHOMEPC, Windows 11 Home, Postgres 16 in Docker (`lp-pg`), Docker 29.7.2. **Node:** `npx -y -p node@20 -- node -v` printed **v20.20.2**. Every run was `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test` with `DATABASE_URL=postgres://testuser:testpass@localhost:5432/learners_permit_ci` set in the same command, so every run used the `learners_permit_ci` database. Branch `build/LP6-gate1` at c60dfab; `git status` was clean before the runs.
+
+#### Run time and flake check (item 3)
+
+Each whole command timed from start to exit.
+
+| Run | Wall time | Playwright reported | Passed | Failed |
+|---|---|---|---|---|
+| 1 | 32.0 s | 30.7s | 119 | 0 |
+| 2 | 30.9 s | 29.6s | 119 | 0 |
+| 3 | 30.7 s | 29.4s | 119 | 0 |
+
+**Median:** 30.9 s wall time (Playwright 29.6 s), under 60 seconds. No test failed in any run, no retries, no flaky tests.
+
+#### Fault check (item 2)
+
+Each fault applied alone, the full suite run once, then reverted with `git checkout -- <file>`; `git status` was clean after every revert. "Did not run" is the `browser` project, skipped behind a failure in project `api` (D-007).
+
+| Fault | Change | Passed | Failed | Did not run | LP6 test that caught it |
+|---|---|---|---|---|---|
+| M1 | `cloudflare/worker.mjs`: the default `fetch` forwards `request` instead of `forApp(request)` | 61 | 1 | 57 | LP6-R3 |
+| M2 | `cloudflare/client-ip.js`: `CF-Connecting-IP` appended to the visitor's `X-Forwarded-For` instead of replacing it | 61 | 1 | 57 | LP6-R1 |
+| M3 | `cloudflare/worker.mjs`: `"LP_ANTHROPIC_BASE_URL"` added to `PASSED_TO_APP` | 61 | 1 | 57 | LP6-R3 |
+| M4 | `wrangler.jsonc`: `RATE_LIMIT_PER_IP_PER_HOUR` `"30"` | 61 | 1 | 57 | LP6-R2 |
+| M5 | `.dockerignore`: the `*` line removed | 61 | 1 | 57 | LP6-R4 |
+| M6 | `Dockerfile`: `ENV NODE_ENV=production` removed | 61 | 1 | 57 | LP6-R4 |
+| M7 | `wrangler.jsonc`: the `triggers` entry (and its comment line) removed | 61 | 1 | 57 | LP6-R2 |
+| M8 | `cloudflare/worker.mjs`: `INACTIVITY_MS = 30 * 60 * 1000` | 61 | 1 | 57 | LP6-R3 |
+| M9 | `cloudflare/worker.mjs`: the scheduled handler uses `getByName("reset")` | 61 | 1 | 57 | LP6-R3 |
+| M10 | `Dockerfile`: `USER node` removed | 61 | 1 | 57 | LP6-R4 |
+
+In every fault run the one failing test was the LP6 test named; no other test failed.
+
+For M6 and M10: CI job `image` was not run against this fault here; chat ran the image job's checks against it by hand: without NODE_ENV the image started instead of refusing (step 3 fails), and without USER node whoami printed root (step 4 fails).
+
+#### The image (item 4)
+
+| Check | Result |
+|---|---|
+| `docker build -t learners-permit-demo .` | succeeded (exit 0) |
+| `docker image ls learners-permit-demo` | `learners-permit-demo:latest`, ID e0c2d8d2cc47, disk usage 329MB, content size 75.8MB |
+| `GET /` (`curl.exe` to `http://127.0.0.1:8080/`), container run with `DATABASE_URL` on `host.docker.internal` (`learners_permit_ci` on `lp-pg`) and `SESSION_SECRET=desktop-check-not-a-secret` | 200, within 10 seconds |
+| `docker exec lp6-image whoami` | `node` |
+
+The container was then removed with `docker rm -f lp6-image`. Nothing was deployed and wrangler was not run.
