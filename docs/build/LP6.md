@@ -6,8 +6,9 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 |---|---|---|
 | 1 | 2026-12-07 | A container on Cloudflare (about $7 a month). Gate 1 built and merged (PR 48), never deployed. |
 | 2 | 2026-12-08 | Replaces revision 1. The app runs as a plain Worker on Scott's existing Workers Paid plan, with Postgres on Neon's free plan, at $0 extra (goals revision 2). Gate 1 is rebuilt; revision 1's container pieces are removed. |
+| 3 | 2026-12-08 | CI job `workerd` runs on Node 22, not Node 20: `wrangler` 4.171.1 requires Node 22.12 or newer, and its first run on PR 50 stopped at "Fetch wrangler". Job `test` and Scott's desktop runs stay on Node 20. Approved by Scott on 2026-12-08. |
 
-Status: **revision 2, locked.** Scott locked it on 2026-12-08, with the three choices in section 6; the merge of this spec's pull request records it. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
+Status: **revision 3, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, and approved revision 3 the same day. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
 ## 1. Why
 
@@ -96,7 +97,7 @@ A comment at the top says secrets are set with `wrangler secret put`, never here
 - Every test that sets `X-Forwarded-For` to stand for a visitor also sets `CF-Connecting-IP` to the same address: `tests/api-security.spec.js`, `tests/api-hardening.spec.js`, `tests/mcp-security.spec.js`, `tests/categories.spec.js` (eight places). On Node the extra header is ignored.
 - `tests/api-hardening.spec.js`: the LP1-R16 describe block is skipped under `workerd` with the reason `On Cloudflare's runtime D-005 is checked by LP6-R5.` Nothing else in it changes.
 
-**K. CI.** In `.github/workflows/ci.yml`, job `image` is removed and job `workerd` is added after `test`: the same as `test` (runner, Postgres 16 service with database `learners_permit_workerd`, pinned actions, Node 20, `npm ci`, Playwright cache and install steps, report upload on failure named `playwright-report-workerd`), with `timeout-minutes: 3`, `env` `DATABASE_URL`, `PORT: 3100` and `LP_RUNTIME: workerd`, a step `Fetch wrangler` running `npx -y wrangler@4.171.1 --version` before the tests, and the test step named `Run the whole suite against the Worker`. Job `test` does not change, so LP3-R1 to LP3-R3 hold.
+**K. CI.** In `.github/workflows/ci.yml`, job `image` is removed and job `workerd` is added after `test`: the same as `test` (runner, Postgres 16 service with database `learners_permit_workerd`, pinned actions, `npm ci`, Playwright cache and install steps, report upload on failure named `playwright-report-workerd`), with Node 22 (revision 3: `wrangler` 4.171.1 requires Node 22.12 or newer; the app itself runs on Cloudflare's runtime in this job), `timeout-minutes: 3`, `env` `DATABASE_URL`, `PORT: 3100` and `LP_RUNTIME: workerd`, a step `Fetch wrangler` running `npx -y wrangler@4.171.1 --version` before the tests, and the test step named `Run the whole suite against the Worker`. Job `test` does not change, so LP3-R1 to LP3-R3 hold.
 
 **L. Removed.** `Dockerfile` and `.dockerignore`.
 
@@ -215,7 +216,7 @@ Writing this spec surfaced three choices the approved goals did not make. Scott 
 
 Before this spec went to Scott, changes A to M and the ten tests were applied to a scratch copy of main at f2d79d3 and run.
 
-- **Machine:** cloud sandbox, Linux, Node v22.23.5, Postgres 16, Wrangler 4.171.1, Playwright 1.65.1 with the sandbox's Chromium build 1243 in place of the pinned 1255.
+- **Machine:** cloud sandbox, Linux, Node v22.23.5 (which hid that `wrangler` 4.171.1 refuses Node 20; revision 3), Postgres 16, Wrangler 4.171.1, Playwright 1.65.1 with the sandbox's Chromium build 1243 in place of the pinned 1255.
 - **Suite:** Node: 120 passed, 7 skipped, four runs at 38 to 40 seconds, against an empty database each time. `workerd`: 123 passed, 4 skipped, 77 to 82 seconds, three runs, against an empty database. The api project takes about 55 seconds of that, mostly about 20 Worker starts at about 2.5 seconds each. CI's duration is not yet measured (3.4 item 1).
 - **Every LP1 body-parsing, compression and error-text test passed on Cloudflare's runtime** once change A was in.
 - **Found while building:** reading the Hyperdrive connection string while the code loads stops the Worker; concurrent first queries collide 10 times in 10 without the advisory lock; tests counting rows before the app's first query failed until the webServer waited on `/api/state`; the browser tests trip a 60-in-10-seconds burst guard because they all share one address; one start-up check flaked once with a 403 from another process that briefly held the port, fixed by waiting for wrangler's `Ready on` line; `wrangler dev` reads `.dev.vars` even with `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`; without `.gitignore`'s `.wrangler/`, each `wrangler dev` leaves build files in the working tree.
@@ -237,7 +238,7 @@ Checked against `ironfis1/standards/STANDARD.md` at 03f3f95.
 | 6. Tier 1 independent fault check | Does not apply: Tier 2, override O-2. Chat runs the `workerd` faults itself (3.3). |
 | 7. Name the outcome, break it more than one way | Each change names its outcome. The counters are broken three ways (M1, M3, M4), D-005 two (M5, M6), the reset two (M7, M8), the database two (M9, M13). |
 | 8. Pinning files found, scratch run | Section 7. Pinning files: `playwright.config.js` and `tests/suite.spec.js` (LP2-R2; no new spec file), `tests/workflow-pins.spec.js` (pinned SHAs; `test` stays the first job), `public/index.html` (Gate 3), `.upsun/` and `.environment` (5.3). |
-| 9. Runtime and machine for each run | 3.4: CI `ubuntu-latest`, Node 20, both runtimes; Scott's desktop, Node 20 through `npx`. |
+| 9. Runtime and machine for each run | 3.4: CI `ubuntu-latest`, job `test` on Node 20 and job `workerd` on Node 22 driving Cloudflare's runtime; Scott's desktop, Node 20 through `npx`. |
 | 10. Compliance table | This section. |
 | 11. Gate accepted by named faults | 3.3, M1 to M14. Gates 2 and 3 by live checks L1 to L8. |
 | 12. Literal values in tests | 3.2 states each value. |
