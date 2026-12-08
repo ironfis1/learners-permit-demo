@@ -40,7 +40,7 @@ module.exports = defineConfig({
   projects: [
     {
       name: "api",
-      testMatch: /[\\/](api-security|api-hardening|mcp-security|suite|workflow-pins)\.spec\.js$/,
+      testMatch: /[\\/](api-security|api-hardening|cloudflare|mcp-security|suite|workflow-pins)\.spec\.js$/,
       workers: 1,
       use: { ...devices["Desktop Chrome"] },
     },
