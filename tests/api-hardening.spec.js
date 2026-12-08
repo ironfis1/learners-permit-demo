@@ -343,7 +343,11 @@ test("LP1-R15: a recommendation, reasoning and error containing an img onerror p
   // 3. The expanded audit trail detail, rendered from the stored row after a reload.
   await page.evaluate((id) => selectDecision(id), 1);
   await page.locator(".review-btn.correct").click();
+  // LP6: the page shows the row before its POST lands, so wait for the stored
+  // review before reloading; otherwise the reload can read the state first.
+  const stored = page.waitForResponse((r) => r.url().endsWith("/api/review") && r.request().method() === "POST");
   await page.locator(".review-btn.exec-confirmed").click();
+  expect((await stored).status()).toBe(201);
   await expect(page.locator("#audit-list .audit-row")).toHaveCount(1);
   await page.reload();
   await page.locator("#audit-list .audit-summary").first().click();

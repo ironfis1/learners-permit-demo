@@ -7,8 +7,9 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 | 1 | 2026-12-07 | A container on Cloudflare (about $7 a month). Gate 1 built and merged (PR 48), never deployed. |
 | 2 | 2026-12-08 | Replaces revision 1. The app runs as a plain Worker on Scott's existing Workers Paid plan, with Postgres on Neon's free plan, at $0 extra (goals revision 2). Gate 1 is rebuilt; revision 1's container pieces are removed. |
 | 3 | 2026-12-08 | CI job `workerd` runs on Node 22, not Node 20: `wrangler` 4.171.1 requires Node 22.12 or newer, and its first run on PR 50 stopped at "Fetch wrangler". Job `test` and Scott's desktop runs stay on Node 20. Approved by Scott on 2026-12-08. |
+| 4 | 2026-12-08 | Test LP1-R15 waits for the stored review (`POST /api/review` answering 201) before it reloads the page. The page shows the audit row before its POST lands, so the reload could read the state first; CI job `workerd` failed that way on PR 50. A test race, not an app change. Approved by Scott on 2026-12-08. |
 
-Status: **revision 3, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, and approved revision 3 the same day. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
+Status: **revision 4, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, and approved revisions 3 and 4 the same day. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
 ## 1. Why
 
