@@ -7,7 +7,7 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 | 1 | 2026-12-07 | A container on Cloudflare (about $7 a month). Gate 1 built and merged (PR 48), never deployed. |
 | 2 | 2026-12-08 | Replaces revision 1. The app runs as a plain Worker on Scott's existing Workers Paid plan, with Postgres on Neon's free plan, at $0 extra (goals revision 2). Gate 1 is rebuilt; revision 1's container pieces are removed. |
 
-Status: **revision 2, awaiting Scott's lock.** Scott locks it by saying so; the merge of this spec's pull request records it. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
+Status: **revision 2, locked.** Scott locked it on 2026-12-08, with the three choices in section 6; the merge of this spec's pull request records it. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
 ## 1. Why
 
@@ -205,7 +205,7 @@ Unchanged from revision 1: Upsun serves the old address, unchanged, for at most 
 
 This spec's pull request rewrites **D-015** in `docs/decisions.md` for revision 2. **D-016** stands. The retiring pull request (5.3) rewrites the Tier and exposure section for Cloudflare, Neon and Hyperdrive, revises D-006 (Workers Builds deploys main; main needs `test` and `workerd`), D-004 (the live limits are the values in `wrangler.jsonc`) and D-005 (on Cloudflare the Worker answers 503).
 
-Writing this spec surfaced three choices the approved goals did not make. Each needs Scott's explicit yes before the spec locks:
+Writing this spec surfaced three choices the approved goals did not make. Scott said yes to all three on 2026-12-08, with the lock:
 
 1. **D-005 on Cloudflare: 503 on every request, not a failed deploy.** The goals said "the deploy fails and every request gets 503". A Worker that refuses at load also refuses before Gate 2 can set its secrets, and that refusal cannot be run in a test. The 503 can be, and it holds whatever the deploy does. Recommended.
 2. **The burst guard counts in each Worker copy's memory, 60 calls per 10 seconds per address, set in `wrangler.jsonc`.** The goals named Cloudflare's built-in rate limiter. Cloudflare does not publish a price for it, and the budget is $0, so this spec uses a counter it controls. A flood spread across many copies is counted less strictly; the app's limiters still hold the spend. Recommended.
