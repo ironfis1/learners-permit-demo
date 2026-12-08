@@ -83,3 +83,76 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  # LP6 change E (docs/build/LP6.md): every pull request builds the image and
+  # proves it starts, fails closed (D-005) and serves the app as a non-root user.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: learners_permit_image
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U testuser"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://testuser:testpass@127.0.0.1:5432/learners_permit_image
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t learners-permit-demo .
+
+      - name: The image refuses to start without SESSION_SECRET
+        run: |
+          set +e
+          OUT=$(docker run --rm --network host -e DATABASE_URL learners-permit-demo 2>&1)
+          CODE=$?
+          set -e
+          echo "$OUT"
+          if [ "$CODE" -ne 1 ]; then
+            echo "::error title=Image did not refuse to start::expected exit 1, got $CODE"
+            exit 1
+          fi
+          if ! printf '%s\n' "$OUT" | grep -qF "Refusing to start: SESSION_SECRET is unset or still the development default in production."; then
+            echo "::error title=Image did not refuse to start::the D-005 refusal line is missing from the output"
+            exit 1
+          fi
+
+      - name: The image serves the page and the state as a non-root user
+        run: |
+          docker run -d --name app --network host -e DATABASE_URL -e SESSION_SECRET=ci-image-secret-not-for-production learners-permit-demo
+          for i in $(seq 1 50); do
+            if curl -fs -o /dev/null http://127.0.0.1:8080/; then break; fi
+            sleep 0.2
+          done
+          curl -fsS -c jar.txt -o /dev/null http://127.0.0.1:8080/
+          STATE=$(curl -fsS -b jar.txt http://127.0.0.1:8080/api/state)
+          echo "GET /api/state: $STATE"
+          if [ "$STATE" != '{"reviewed":[],"revokedCategories":[]}' ]; then
+            echo "::error title=Unexpected state::$STATE"
+            exit 1
+          fi
+          WHO=$(docker exec app whoami)
+          echo "whoami: $WHO"
+          if [ "$WHO" != "node" ]; then
+            echo "::error title=Image does not run as node::whoami printed $WHO"
+            exit 1
+          fi
+
+      - name: Container log on failure
+        if: failure()
+        run: docker logs app || true

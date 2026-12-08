@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: "4"
+      spoof_check:
+        description: "LP6: after visitors A and B, visitor C sends its own X-Forwarded-For and must get 429"
+        required: false
+        type: string
+        default: "false"
 
 permissions: {}
 
@@ -34,6 +39,7 @@ jobs:
         env:
           BASE_URL: ${{ inputs.base_url }}
           CALLS: ${{ inputs.calls_per_session }}
+          SPOOF: ${{ inputs.spoof_check }}
         run: |
           set -u
           # Normalize: a trailing slash on the input produced "//api/..." and
@@ -77,6 +83,28 @@ jobs:
               esac
             done
           done
+          # LP6 change F: a visitor who writes their own X-Forwarded-For must not
+          # escape the per-IP limit that visitors A and B used up from this runner.
+          if [ "$SPOOF" = "true" ]; then
+            echo "=== Visitor C (own X-Forwarded-For) ==="
+            JAR="cookies-C.txt"
+            rm -f "$JAR"
+            LANDING=$(curl -sS -c "$JAR" -o /dev/null -w "%{http_code}" "$BASE_URL/" || true)
+            if [ "$LANDING" != "200" ]; then
+              echo "::error title=Visitor C landing page failed::HTTP ${LANDING:-000} from GET $BASE_URL/"
+              exit 1
+            fi
+            CODE=$(curl -sS -b "$JAR" -X POST "$BASE_URL/api/recommendation" \
+              -H "Content-Type: application/json" \
+              -H "X-Forwarded-For: 192.0.2.77" \
+              -d '{"id": 1}' \
+              -o /tmp/body_C.json -w "%{http_code}" || true)
+            echo "::notice title=Visitor C call 1::HTTP_STATUS:${CODE:-none}"
+            if [ "$CODE" != "429" ]; then
+              echo "::error title=Visitor C escaped the per-IP limit::HTTP ${CODE:-none} from POST $BASE_URL/api/recommendation with X-Forwarded-For 192.0.2.77; expected 429"
+              exit 1
+            fi
+          fi
           if [ "$SAW_200" -ne 1 ]; then
             echo "::error title=No successful calls::Zero 200s across both visitors - nothing reached the Anthropic API, so spend/rate-limit behavior was not validated"
             exit 1
