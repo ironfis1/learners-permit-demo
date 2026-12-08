@@ -1,130 +1,128 @@
-# LP6 goals and vision: move hosting from Upsun to Cloudflare
+# LP6 goals and vision: move hosting from Upsun to Cloudflare (revision 2)
 
-Draft for Scott's approval, 2026-12-07. The spec built from it is `docs/build/LP6.md`. Sized against main at 971d422. LP6 changes no part of the definition of The Learner's Permit, so no canon change comes first (D-010).
+Draft for Scott's approval, 2026-12-08. Revision 1 (a container on Cloudflare, about $7 a month) is replaced. Scott's budget for hosting the demo is $0 beyond what he already pays, and on 2026-12-08 he chose this path: the app runs as a plain Cloudflare Worker on his existing Workers Paid account, with Postgres on Neon's free plan. Sized against main at f2d79d3, with a scratch run of the app on Cloudflare's runtime. LP6 changes no part of the definition of The Learner's Permit, so no canon change comes first (D-010).
+
+Nothing in this doc is decided until Scott approves it. Approving it is a yes to every choice named under "What approving this doc decides". No spec is written before that yes.
 
 ## Vision
 
-The demo moves from Upsun to Cloudflare and behaves exactly as it does today: same page, same API, same `/mcp`, same limits, same hourly reset. A visitor should not be able to tell it moved, except by the address.
+The demo moves from Upsun to Cloudflare, costs nothing beyond the plan Scott already pays for, and behaves as it does today: same page, same API, same `/mcp`, same limits, same hourly reset. A visitor should not be able to tell it moved, except by the address.
 
-LP6 is a hosting move, not a rewrite. The Node app that runs on Upsun is the app that runs on Cloudflare, byte for byte. The suite that proves the app today keeps proving the app that ships.
-
-Two things get better on the way:
-
-1. **The live limits live in the repo.** Today the per-session and per-IP values that bound spend sit in Upsun variables, where D-004 had to go and read them (issue #18). On Cloudflare they are plain values in `wrangler.jsonc`, pinned by a test.
-2. **The deploy holds no credential in GitHub.** Cloudflare builds and deploys main from its own side, as Upsun does today, so the public repo's Actions never hold a deploy token.
+This is a port, not a lift. Upsun runs the app as one long-lived Node process. A Worker runs the same Express code on Cloudflare's runtime (workerd), in short-lived copies in many places at once. The app's routes, prompt, data and limits stay the same. Four things underneath them change, because the runtime requires it. The suite must prove the app on the runtime that ships, not only on Node.
 
 ## What runs today
 
 | Piece | On Upsun today | Where it is set |
 | --- | --- | --- |
-| App | One `nodejs:20` container running `npm start` | `.upsun/config.yaml` |
-| Database | Postgres 16 service, one table `decisions_log`, created by `initDb()` on boot | `.upsun/config.yaml`, `.environment` builds `DATABASE_URL` |
-| Secrets | `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `ADMIN_RESET_TOKEN` | Upsun project variables |
-| Limits | 100 per session, 100 per IP, 150 app-wide, 60 per IP on `/mcp` (D-004) | Upsun variables, two of them; the rest are code defaults |
-| Rate-limit counters | In the app's memory (`express-rate-limit` memory store), one process | `src/middleware/rateLimit.js` |
-| Visitor address | `trust proxy` of 1 hop, so `req.ip` is the last `X-Forwarded-For` entry, which Upsun's router sets | `src/server.js` |
-| Hourly reset | Upsun cron, `POST /api/admin/reset` with the admin token, every hour on the hour | `.upsun/config.yaml` |
-| Deploy | Upsun deploys main when it changes; main needs green CI (D-006) | Upsun's GitHub link |
-| Address | `main-bvxea6i-rrshddwezjuei.us-3.platformsh.site`, also in the page's `og:url` and `og:image` | `public/index.html` |
+| App | One `nodejs:20` process running `npm start` | `.upsun/config.yaml` |
+| Database | Postgres 16, one table `decisions_log`, created by `initDb()` at start | `.upsun/config.yaml`, `.environment` |
+| Secrets | `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `ADMIN_RESET_TOKEN` | Upsun variables |
+| Limits | 100 per session, 100 per IP, 150 app-wide, 60 per IP on `/mcp` (D-004) | Upsun variables and code defaults |
+| Rate-limit counters | In the process's memory | `src/middleware/rateLimit.js` |
+| Hourly reset | Upsun cron calling `POST /api/admin/reset` | `.upsun/config.yaml` |
+| Deploy | Upsun deploys main after green CI (D-006) | Upsun's GitHub link |
 
-## The design, and why
+LP6 Gate 1 (PR 48, merged, never deployed) added a container image, a container Worker and a CI `image` job for revision 1. Revision 2 removes those and keeps the parts that still apply (below).
 
-**The app runs in a Cloudflare Container, behind a small Worker.** The Worker sends every request to one Durable Object named `main`, which runs one container built from a new `Dockerfile`. This is the only option that keeps the app unchanged:
+## What the scratch run found
 
-- **Workers alone (no container)** would run the app on Cloudflare's own runtime, not Node. The suite runs on Node, so it would stop proving what ships. Worse, a Worker runs in many places at once, so the in-memory rate limits would split into many small counters and stop bounding spend. They would have to be rebuilt on Durable Objects, and `/mcp`'s transport would need proving on the new runtime. That is a rewrite of the spend controls LP5 just finished.
-- **One container, one Durable Object name,** gives one Node process, as on Upsun. The memory-store counters keep their meaning.
+The app was run under `wrangler dev` (Cloudflare's runtime on a local machine) with Express served through Cloudflare's Node HTTP adapter. Bundle size: 679 KiB compressed, well under the 10 MB limit.
 
-**The container sleeps only after 65 minutes with no requests.** A sleep wipes the in-memory counters. Every limit has a one-hour window, so after 65 idle minutes no count that still applies can be lost. In practice the hourly reset wakes it every hour, so it stays up. A deploy or host restart still wipes the counters, as an Upsun deploy does today.
+| Finding | Effect | Fix in this design |
+| --- | --- | --- |
+| Express 4's body parser pulls an old `iconv-lite` that fails on Cloudflare's runtime | Every request fails | Pin `iconv-lite` 0.6.3 through `overrides` in `package.json` |
+| No network call may run while the code loads | `initDb()` at start fails, so `/api/state`, `/api/review` and the reset return 502 | Create the table on the first database call instead of at start |
+| A database connection cannot be shared between requests | The `pg` pool breaks under load | One connection per request, through Hyperdrive (Cloudflare's database connection service) so each request does not pay a fresh connection to Neon |
+| Each copy of the Worker has its own memory | The memory-store limits split into many small counters and stop bounding spend | One Durable Object holds every count, with the same numbers and windows. Scratch: counts held across copies and across a restart |
+| **D-005 does not hold.** `process.exit(1)` does nothing on Cloudflare's runtime | With `SESSION_SECRET` unset in production, the app logs "Refusing to start" and then serves every request, signing cookies with the public development secret | The Worker refuses: without a real secret the deploy fails and every request gets 503. A test pins it |
+| Static files are served by Cloudflare before Express runs | `GET /` no longer issues the session cookie. One browser test flaked once on this ("No active session") | The Worker issues the cookie on the page's first load, as Express does today |
+| Visitors can send their own `X-Forwarded-For` | Without a fix, a spoofed header escapes the per-IP limit | Keep `forApp` from Gate 1: the address comes only from `CF-Connecting-IP` |
 
-**The Worker sets the visitor's address.** Cloudflare's edge puts the visitor's address in `CF-Connecting-IP`, which the visitor cannot set. The Worker drops any `X-Forwarded-For` the visitor sent and writes that address in its place, so `trust proxy` of 1 keeps working. The scratch run showed why this matters: with the request passed through as is, a visitor who sends a different `X-Forwarded-For` on each call never hits the per-IP limit. That is the one way this move could quietly break D-004.
+With those fixes made in a scratch copy, the 77 tests that can run against a deployed address gave 75 passes and 2 that passed on retry. 42 tests (`api-security`, `api-hardening`) start their own Node servers, so they have not yet run on Cloudflare's runtime. They include body-parsing and compression checks, which is exactly where the runtimes differ.
 
-**Postgres moves to Neon's free plan (Q1).** Containers have no lasting disk, and Cloudflare's own database (D1) is SQLite, which would mean rewriting every query and running the suite against an engine production does not use. Neon is managed Postgres 16 with a free plan: 100 compute-hours a month, 1 GB of storage, and it sleeps after 5 idle minutes. The demo's table is tiny and is wiped every hour, and the hourly reset wakes the database for about 5 minutes each time, about 15 compute-hours a month.
+## The design
 
-**Secrets become Worker secrets,** set once from Scott's machine with `wrangler secret put`, passed to the container at start. Only the eight names the app reads are passed. The test-only `LP_ANTHROPIC_BASE_URL` is never passed, and a test pins that.
+- **The app runs in a Worker** named `learners-permit-demo`, on Scott's existing Workers Paid account, at its free `workers.dev` address. `permit.reasinger.net` redirects there from Namecheap (Scott's answer of 2026-12-07 stands).
+- **Postgres 16 on Neon's free plan,** reached through Hyperdrive with query caching off. Caching is on by default with a 60-second window, which would show a visitor stale state after a review, so it is turned off.
+- **One Durable Object counts every limit.** Same four limits, same numbers (100, 100, 150, 60), same one-hour windows, written in `wrangler.jsonc` and pinned by a test. On Node (local runs and the existing tests) the memory store stays.
+- **The hourly reset is a Worker cron** calling the same route with the same token.
+- **Secrets are Worker secrets,** set once from Scott's machine.
+- **Deploys come from Workers Builds,** Cloudflare's link to GitHub, after green CI on main (D-006). No deploy token in GitHub.
+- **CI proves both runtimes.** The existing suite keeps running on Node 20. A new job runs the whole suite, including the tests that start their own servers, against the app under `wrangler dev` with a local Postgres.
+- **No data moves.** All data is invented and reset hourly.
 
-**The hourly reset becomes a Worker cron** on the same schedule, calling the same route with the same token.
+What Gate 1's merged work becomes:
 
-**Deploys come from Workers Builds,** Cloudflare's own link to GitHub. It builds the image and deploys when main changes, as Upsun does. Main stays protected, so a deploy still waits for green CI (D-006). A new CI job, `image`, builds the `Dockerfile` and runs the container against Postgres on every pull request, so an image that cannot start never reaches main.
+| Kept | Removed |
+| --- | --- |
+| `cloudflare/client-ip.js` (`forApp`) and its test LP6-R1 | `Dockerfile`, `.dockerignore` and test LP6-R4 |
+| The `spoof_check` in `burst-spend-check.yml` | The CI `image` job |
+| `cloudflare/worker.mjs` and `wrangler.jsonc`, rewritten | The container Durable Object, and tests LP6-R2 and LP6-R3, rewritten for the new config |
 
-**No data moves.** All data is invented and reset every hour. The new database starts empty, as it does after any reset.
+## Cost: $0 extra
+
+From Cloudflare's and Neon's published pricing, checked 2026-12-07 and 2026-12-08.
+
+| Item | Included | Demo's use, worst case under its own limits | Extra |
+| --- | --- | --- | --- |
+| Workers Paid plan | Already paid by Scott | | $0 |
+| Worker requests | 10 million a month | Page loads plus API calls, well under | $0 |
+| Durable Object requests | 1 million a month | About 4 per recommendation; the 150-an-hour ceiling caps that near 450,000 | $0 |
+| Durable Object storage (SQLite) | 5 GB | A few hundred rows | $0 |
+| Hyperdrive | Unlimited queries on Paid | | $0 |
+| Cron, static files, Workers Builds | Included | 720 cron runs a month | $0 |
+| Neon free plan | 100 compute-hours, 1 GB | Hourly reset wakes it about 5 minutes each hour, about 15 compute-hours at the smallest size (0.25), plus visits. Gate 2 caps the size at 0.25 so it cannot scale up and burn hours faster | $0. Neon never bills a free project: if the hours ran out, the database would stop until the next month |
+
+**The one way this costs money:** a flood of automated requests. Requests that are refused with 429 still count as Worker and Durable Object requests. Ten requests a second for a whole month would pass the included amounts by about $15. Upsun's flat fee hid that risk. The guard: the Worker refuses bursts from one address before they reach the Durable Object, using Cloudflare's built-in rate limiter (per location, 60-second window), and Scott sets a usage alert on the account. Anthropic spend is unchanged: D-004's worst hour is about $0.50, about $1.00 while Upsun and Cloudflare both run.
+
+**What a visitor may notice:** Neon sleeps after 5 idle minutes. The first request after that waits while it wakes, which Neon puts at a few hundred milliseconds. The hourly reset keeps it awake for about 5 minutes of each hour. This is the only start-up delay; there is no container to boot.
 
 ## Measure of success
 
-LP6 succeeds when the live demo runs on Cloudflare with the same behavior and the same spend bound as on Upsun, the limits are written in the repo, and Upsun is gone.
-
-Each criterion is pass or fail:
+LP6 succeeds when the live demo runs on Cloudflare with the same behavior and spend bound as on Upsun, costs nothing extra, and Upsun is gone. Each criterion is pass or fail.
 
 | # | Criterion | How it is checked |
 | --- | --- | --- |
-| 1 | The app is unchanged. | Nothing under `src/` or `public/` changes in Gates 1 and 2. All 115 existing tests pass. |
-| 2 | The image starts and fails closed. | The new CI job `image`: without `SESSION_SECRET` the container exits with the D-005 refusal; with one it serves `GET /` and `GET /api/state` with 200, as a non-root user. |
-| 3 | A visitor cannot pick their own rate-limit bucket. | A test on the Worker's address function; live, a spoofed `X-Forwarded-For` from an address that has used its limit still gets 429. |
-| 4 | The live limits are the written ones. | `wrangler.jsonc` holds 100, 100, 150 and 60, pinned by a test. Live, the burst check gives calls 1 to 100 a 200 and call 101 a 429, and one call from Scott's own machine, a different address, still gets 200. |
-| 5 | The live demo works end to end. | Live: the page loads, a recommendation is reviewed and survives a reload, `/mcp` lists its four tools, and the hourly reset runs on the hour. |
-| 6 | A merge to main deploys the new code. | Gate 3's merge changes the page's `og:url`; the live page shows the new value within 15 minutes. |
-| 7 | Hosting costs at most $10 a month at the demo's traffic. | Cloudflare usage after the first 7 days, scaled to a month, recorded in the as-built note. Estimate: about $7 (below). |
-| 8 | Upsun is retired. | The Upsun project is deleted, its Anthropic key revoked, and `.upsun/` and `.environment` removed from the repo. |
-| 9 | The suite stays within the standard. | Default run under 60 seconds on Node 20, CI under 3 minutes per job, no retries. |
-
-## Cost
-
-From Cloudflare's and Neon's published pricing, checked 2026-12-07.
-
-| Item | Monthly |
-| --- | --- |
-| Workers Paid plan (required for Containers) | $5.00 |
-| Container, `lite` (256 MiB, 1/16 vCPU, 2 GB disk), up all month: memory past the 25 GiB-hours included | about $1.42 |
-| Disk past the 200 GB-hours included | about $0.32 |
-| CPU, billed on use; an idle Node process is near the 375 vCPU-minutes included | under $0.25 |
-| Worker requests, Durable Object, cron | inside the plan |
-| Neon free plan | $0 |
-| **Total** | **about $7** |
-
-The scratch run measured the app at 36 MiB of memory, so `lite` has room. Anthropic spend is unchanged: D-004's worst hour is about $0.50. While Upsun and Cloudflare both run (Q3), each has its own ceiling, so the worst hour is about $1.00.
+| 1 | Behavior is unchanged. | Every existing test passes on Node 20, and the whole suite passes against the app on Cloudflare's runtime in CI. |
+| 2 | The app fails closed. | Without a real `SESSION_SECRET`, the deploy fails and every request gets 503. Test, plus a fault check. |
+| 3 | Limits are one set of counters. | A test sends calls through separate Worker copies and gets 429 at the written number. Live: the burst check gives calls 1 to 100 a 200 and call 101 a 429. |
+| 4 | A visitor cannot pick their own bucket. | LP6-R1; live, a spoofed `X-Forwarded-For` from a used-up address still gets 429. |
+| 5 | The live demo works end to end. | Live: the page loads with a session cookie, a review survives a reload, `/mcp` lists its four tools, the hourly reset runs. |
+| 6 | The first request to a sleeping database is quick. | Live: after 10 idle minutes, `GET /api/state` answers in under 2 seconds. |
+| 7 | A merge to main deploys. | Gate 3's merge changes `og:url`; the live page shows it within 15 minutes. |
+| 8 | Hosting costs $0 extra. | The Cloudflare and Neon usage pages after the first 7 days show no charges beyond the existing plan, recorded in the as-built note. |
+| 9 | Upsun is retired. | Per D-016: project deleted, its Anthropic key revoked, `.upsun/` and `.environment` removed. |
+| 10 | The suite stays within the standard. | Default run under 60 seconds on Node 20; each CI job under 3 minutes; no retries. |
 
 ## Scope
 
-**In scope**
+**In scope:** the Worker, Durable Object and `wrangler.jsonc`; the four runtime changes in `src/` (table creation, database connection, limit store, D-005 refusal); the session cookie on first load; the `iconv-lite` pin; removing the container pieces; the CI job on Cloudflare's runtime; tests and fault checks; Neon, Hyperdrive, secrets, Workers Builds, the usage alert and live checks (Scott, with exact commands from chat); `og:url`, README, decisions, the redirect, and retiring Upsun.
 
-- A `Dockerfile` and `.dockerignore` for the app as it is.
-- The Worker, its Durable Object and `wrangler.jsonc`.
-- The CI job `image`, and a spoof check added to `burst-spend-check.yml`.
-- Tests that pin the Worker's address handling and the config values.
-- Setting up Cloudflare and Neon, the secrets, Workers Builds, and the live checks (Scott, with exact commands from chat).
-- Pointing the page's `og:url` and `og:image` at the new address, updating the README and the decisions, and retiring Upsun.
-
-**Out of scope**
-
-- Any change to the app's behavior, routes, limits, prompt or data.
-- Moving off Node 20. Node 20 left long-term support in April 2026, so the image starts on an unsupported runtime, exactly as Upsun's `nodejs:20` does today. Moving to Node 24 changes the runtime under every test and every timing, so it is its own milestone, next after LP6.
-- Moving rate limiting into Durable Objects. One container keeps the current counters correct.
-- Upsun's preview environments (the Day 4 data-cloning demo). Cloudflare has no equivalent for a container app, and no part of The Learner's Permit depends on them.
-- The sycophancy trap (issue #12), which waits behind LP6.
+**Out of scope:** any change to routes, limits, prompt or data; moving the Node tests off Node 20 (next milestone); a custom domain on Cloudflare (needs `reasinger.net`'s DNS moved, which Scott did not choose); the sycophancy trap (issue #12), which waits behind LP6.
 
 ## Size
 
-One milestone, LP6, three gates. Each gate goes on Scott's go.
+One milestone, three gates, each on Scott's go.
 
-| Gate | Who | What it does | Main risk |
+| Gate | Who | What | Main risk |
 | --- | --- | --- | --- |
-| 1: build | Claude Code on Scott's desktop | `Dockerfile`, Worker, `wrangler.jsonc`, CI job `image`, the spoof check, tests. Deploys nothing; Upsun keeps serving. | Containers API changes. Cloudflare deprecated its first Containers package this year; the spec uses the current Durable Object API, which the scratch run exercised. |
-| 2: cutover | Scott, with commands from chat | Cloudflare and Neon accounts, secrets, Workers Builds, first deploy, live checks 1 to 5. Upsun keeps serving the old address throughout. | The first deploy. If a live check fails, nothing changes for visitors: the old address still works. |
-| 3: finish | Claude Code, then Scott | `og:url` and `og:image`, README, decisions, comments that name Upsun; live check 6. After Scott retires Upsun, remove `.upsun/` and `.environment`. | None that touches visitors. |
+| 1: build | Claude Code on Scott's desktop | Runtime changes, Worker, Durable Object store, D-005 refusal, cookie, CI job on Cloudflare's runtime, removals, tests, faults. Deploys nothing. | The 42 server-starting tests on Cloudflare's runtime. Body parsing and compression may differ, and each difference is a code change found only in the build. This is the largest unknown and could add a day. |
+| 2: cutover | Scott, with commands from chat | Neon project, Hyperdrive, secrets, Workers Builds, first deploy, usage alert, live checks 1 to 6. Upsun keeps serving throughout. | The first deploy. If a check fails, visitors still have Upsun. |
+| 3: finish | Claude Code, then Scott | `og:url`, README, decisions, redirect at Namecheap; then Upsun retired per D-016. | None that touches visitors. |
 
-**Rollback.** Until Upsun is deleted, the old address keeps working, so rollback is doing nothing. After that, rollback is a revert pull request, which Workers Builds deploys like any merge.
+About the same size as revision 1's Gates 1 and 2 together, plus the CI job. Gate 1 is bigger than revision 1's Gate 1 because `src/` changes.
 
-## Open questions
+## What approving this doc decides
 
-Three choices, each with a recommendation. Scott answered Q2 on 2026-12-07: the demo's public link is `permit.reasinger.net`. That domain's DNS is not on Cloudflare, and a Worker custom domain needs it there (a CNAME setup needs Cloudflare's Business plan), so the link is a redirect at the domain's current DNS host to the Worker's `workers.dev` address. Approving this doc as written takes the recommendations for Q1 and Q3.
+Each line is a choice. A yes to this doc is a yes to each one.
 
-| # | Question | Recommended | Why | Other options |
-| --- | --- | --- | --- | --- |
-| Q1 | Where does Postgres live? | **Neon, free plan,** Postgres 16, AWS US East (Ohio) | Same engine and version as CI and Upsun, no cost, nothing to run. | Postgres inside the container: no new vendor, but every restart or deploy wipes all visitors' data, and the container needs a bigger, costlier instance. PlanetScale Postgres, billed through Cloudflare: one bill, but a paid plan for a table that holds an hour of invented data. |
-| Q2 | What address does the demo use? | **A hostname on a domain Scott owns. Answered: `permit.reasinger.net`, as a redirect to the `workers.dev` address** | This move breaks every link to the Upsun address. A hostname Scott owns is the last address change, whatever hosts it later. | The free `learners-permit-demo.<account>.workers.dev` address. No setup, but it is tied to Cloudflare, so a later move breaks links again. |
-| Q3 | What happens to the Upsun address? | **Leave Upsun running, unchanged, until Scott has updated his public links, at most 14 days, then delete it** | Old links keep working while they are updated. No redirect to build. | Delete Upsun at cutover: no overlap cost, but every link to the old address breaks at once. |
+1. The Worker runs on Scott's existing Workers Paid account. No new paid plan of any kind.
+2. Postgres is on Neon's free plan, reached through Hyperdrive with caching off.
+3. Limits move to one Durable Object, same numbers, written in `wrangler.jsonc`.
+4. The four `src/` changes above are allowed. Behavior stays the same, proven on both runtimes.
+5. D-005's refusal becomes "the deploy fails and every request gets 503".
+6. A burst guard and a usage alert protect the $0 budget.
+7. Gate 1's container pieces are removed.
+8. `permit.reasinger.net` stays a redirect to `workers.dev`; Upsun overlaps for up to 14 days, then is retired per D-016.
 
-**Decision recorded with the spec pull request:**
-
-- **D-015: the demo is hosted on Cloudflare.** One container running the unchanged Node app, behind a Worker, with Postgres on Neon. The Worker sets the visitor's address from `CF-Connecting-IP`. The live limits are written in `wrangler.jsonc`.
-
-At Gate 3, D-006 (deploys) and the Tier and exposure section are rewritten for Cloudflare, and D-004 points to `wrangler.jsonc` for the live values.
+**Decision recorded with the spec:** D-015 is rewritten to say the above in place of the container design. D-016 stands unchanged.
