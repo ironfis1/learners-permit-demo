@@ -25,6 +25,7 @@ LP6 succeeds when the live demo runs on Cloudflare with the same behavior and th
 - Do not edit this spec, `docs/build/LP6-goals.md`, `docs/decisions.md` or `docs/PRINCIPLES.md`. At the end of each gate, add that gate's section to `docs/build/LP6-as-built.md` (standard rule 4).
 - Nothing under `src/` changes in Gates 1 and 2. Nothing under `public/` changes until Gate 3.
 - No test reaches anything outside 127.0.0.1. No real secret in any test, fixture, workflow or config file. No test spends on the Anthropic API.
+- **Scott's local `.env` is never deleted, moved, renamed or overwritten** by any LP6 step, command or prompt. It is untracked (`.gitignore`) and holds a key that has no other copy. No step runs `git clean` with `-x` or `-X`, which would delete it. `.environment`, which Gate 3 removes, is a different file: Upsun's tracked startup script. Secrets for Cloudflare are typed or piped into `wrangler secret put`, never written into `.env` or read from it.
 - No new npm dependency. `wrangler` is run with `npx wrangler@4.171.1`, never added to `package.json`, so CI's install and Upsun's build are unchanged.
 - No em dash character anywhere.
 - **One name.** Everything LP6 creates is named `learners-permit-demo`, the repo's name: the Worker, the local image tag, the Neon project, the Anthropic key, and Scott's local clone (renamed from its old folder name before Gate 1). Where a system allows no hyphen, it is `learners_permit_demo`. Two names stay as they are, because changing them changes the app or its tests: the MCP server's name, `learners-permit-mcp`, which clients see, and the CI database names. The public link is `permit.reasinger.net`, a redirect to the `workers.dev` address (goals Q2).
@@ -196,13 +197,13 @@ If any live check fails, stop. Nothing changes for visitors: the old address sti
 2. **L6:** after the merge, the live page shows the new `og:url` within 15 minutes, which shows a merge replaces the running container (change C, step 1). L-R is repeated.
 3. **L7:** after 7 days, chat records the Cloudflare usage from the dashboard, scaled to a month (goals criterion 7: at most $10).
 
-### 5.3 Retiring Upsun (goals Q3)
+### 5.3 Retiring Upsun (goals Q3, D-016)
 
-Upsun keeps serving the old address, unchanged, until Scott has updated his public links, at most 14 days after Gate 2. Then, with commands from chat: Scott deletes the Upsun project and revokes the Upsun Anthropic key. Then a last pull request (chat) removes `.upsun/` and `.environment`, removes the Upsun lines left in the README, and updates `docs/decisions.md` (section 6). Removing `.upsun/` before the Upsun project is deleted would break Upsun's next build, so the order holds.
+Upsun keeps serving the old address, unchanged, until Scott has updated his public links, at most 14 days after Gate 2. Then, with commands from chat: Scott deletes the Upsun project and revokes the Upsun Anthropic key. Before the delete, Scott confirms the Cloudflare deployment has passed L1 to L6 and that nothing he needs lives only on Upsun (its variables hold no value that is not also set on Cloudflare or kept elsewhere). The delete removes Upsun's database with it; its data is invented and is not kept. Then a last pull request (chat) removes `.upsun/` and `.environment`, removes the Upsun lines left in the README, and updates `docs/decisions.md` (section 6). Removing `.upsun/` before the Upsun project is deleted would break Upsun's next build, so the order holds.
 
 ## 6. Decisions
 
-This spec's pull request adds **D-015** to `docs/decisions.md`. The retiring pull request (5.3) rewrites the Tier and exposure section for Cloudflare and Neon, revises D-006 (Workers Builds deploys main), and revises D-004 to say the live limits are the values in `wrangler.jsonc`.
+This spec's pull request adds **D-015** and **D-016** to `docs/decisions.md`. The retiring pull request (5.3) rewrites the Tier and exposure section for Cloudflare and Neon, revises D-006 (Workers Builds deploys main), and revises D-004 to say the live limits are the values in `wrangler.jsonc`.
 
 ## 7. Scratch run (standard rule 8)
 
