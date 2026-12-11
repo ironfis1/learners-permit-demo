@@ -9,8 +9,9 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 | 3 | 2026-12-08 | CI job `workerd` runs on Node 22, not Node 20: `wrangler` 4.171.1 requires Node 22.12 or newer, and its first run on PR 50 stopped at "Fetch wrangler". Job `test` and Scott's desktop runs stay on Node 20. Approved by Scott on 2026-12-08. |
 | 4 | 2026-12-08 | Test LP1-R15 waits for the stored review (`POST /api/review` answering 201) before it reloads the page. The page shows the audit row before its POST lands, so the reload could read the state first; CI job `workerd` failed that way on PR 50. A test race, not an app change. Approved by Scott on 2026-12-08. |
 | 5 | 2026-12-11 | The `https` half of the public link moves from Gate 2 to Gate 3. Scott's Namecheap cPanel has no AutoSSL, and Namecheap's own free certificate lasts one year and then costs money, so `https://permit.reasinger.net` had no certificate at Gate 2. Gate 2 sets the redirect and checks it over `http`; Gate 3 adds a free Let's Encrypt certificate and runs L-R over `https`. Approved by Scott on 2026-12-11. |
+| 6 | 2026-12-11 | In both CI jobs the 3-minute limit moves from the job to its test step, and each job gets 6 minutes. GitHub's Ubuntu package mirror stalled the system-package step of job `workerd` past the job's 3 minutes on PR 50 and PR 52 (2 of 5 runs), before any test ran. LP3-R3 checks both limits on job `test`. Goals criterion 10 reads "each CI test step under 3 minutes". Approved by Scott on 2026-12-11. |
 
-Status: **revision 5, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, approved revisions 3 and 4 the same day, and approved revision 5 on 2026-12-11. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
+Status: **revision 6, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, approved revisions 3 and 4 the same day, and approved revisions 5 and 6 on 2026-12-11. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
 ## 1. Why
 
@@ -99,7 +100,7 @@ A comment at the top says secrets are set with `wrangler secret put`, never here
 - Every test that sets `X-Forwarded-For` to stand for a visitor also sets `CF-Connecting-IP` to the same address: `tests/api-security.spec.js`, `tests/api-hardening.spec.js`, `tests/mcp-security.spec.js`, `tests/categories.spec.js` (eight places). On Node the extra header is ignored.
 - `tests/api-hardening.spec.js`: the LP1-R16 describe block is skipped under `workerd` with the reason `On Cloudflare's runtime D-005 is checked by LP6-R5.` Nothing else in it changes.
 
-**K. CI.** In `.github/workflows/ci.yml`, job `image` is removed and job `workerd` is added after `test`: the same as `test` (runner, Postgres 16 service with database `learners_permit_workerd`, pinned actions, `npm ci`, Playwright cache and install steps, report upload on failure named `playwright-report-workerd`), with Node 22 (revision 3: `wrangler` 4.171.1 requires Node 22.12 or newer; the app itself runs on Cloudflare's runtime in this job), `timeout-minutes: 3`, `env` `DATABASE_URL`, `PORT: 3100` and `LP_RUNTIME: workerd`, a step `Fetch wrangler` running `npx -y wrangler@4.171.1 --version` before the tests, and the test step named `Run the whole suite against the Worker`. Job `test` does not change, so LP3-R1 to LP3-R3 hold.
+**K. CI.** In `.github/workflows/ci.yml`, job `image` is removed and job `workerd` is added after `test`: the same as `test` (runner, Postgres 16 service with database `learners_permit_workerd`, pinned actions, `npm ci`, Playwright cache and install steps, report upload on failure named `playwright-report-workerd`), with Node 22 (revision 3: `wrangler` 4.171.1 requires Node 22.12 or newer; the app itself runs on Cloudflare's runtime in this job), `timeout-minutes: 3` (revision 6: 6 on the job and 3 on the test step, in both jobs), `env` `DATABASE_URL`, `PORT: 3100` and `LP_RUNTIME: workerd`, a step `Fetch wrangler` running `npx -y wrangler@4.171.1 --version` before the tests, and the test step named `Run the whole suite against the Worker`. Job `test` does not change, so LP3-R1 to LP3-R3 hold.
 
 **L. Removed.** `Dockerfile` and `.dockerignore`.
 
@@ -245,7 +246,7 @@ Checked against `ironfis1/standards/STANDARD.md` at 03f3f95.
 | 10. Compliance table | This section. |
 | 11. Gate accepted by named faults | 3.3, M1 to M14. Gates 2 and 3 by live checks L1 to L8. |
 | 12. Literal values in tests | 3.2 states each value. |
-| 13. Default run under 60 seconds, CI under 3 minutes | Node default run about 40 seconds in scratch. Job `workerd` has its own `timeout-minutes: 3`, and 3.4 stops if it is exceeded. |
+| 13. Default run under 60 seconds, CI under 3 minutes | Node default run about 40 seconds in scratch. Revision 6: each job's test step has `timeout-minutes: 3` and the job 6, so package setup on a slow mirror does not count against the suite; 3.4 stops if a test step exceeds it. |
 | 14. Live services on a schedule | No test calls a live service. |
 | 15. A flaky test is a defect | No retries. The one flake found in scratch was fixed at its cause (section 7). |
 | 16. A fix includes a test that fails before | 3.2, last paragraph. |

@@ -97,7 +97,7 @@ test("LP3-R2 ci.yml caches the browser per Playwright version and installs syste
   expect(steps.filter((lines) => lines.join("\n").includes("--with-deps"))).toEqual([]);
 });
 
-test("LP3-R3 the first job is test, with timeout-minutes 3", () => {
+test("LP3-R3 the first job is test, its tests limited to 3 minutes (job 6, LP6 revision 6)", () => {
   const start = CI_LINES.findIndex((line) => /^jobs:\s*$/.test(line));
   expect(start).toBeGreaterThanOrEqual(0);
   const rest = CI_LINES.slice(start + 1);
@@ -106,6 +106,9 @@ test("LP3-R3 the first job is test, with timeout-minutes 3", () => {
   const next = rest.findIndex((line, i) => i > first && (/^ {2}\S/.test(line) || /^\S/.test(line)));
   const job = rest.slice(first + 1, next === -1 ? undefined : next);
   expect(job.filter((line) => /^ {4}timeout-minutes:/.test(line)).map((line) => line.trimEnd())).toEqual([
-    "    timeout-minutes: 3",
+    "    timeout-minutes: 6",
   ]);
+  const step = job.findIndex((line) => line.trimEnd() === "      - name: Run Playwright specs (logic, ui, api-mocked)");
+  expect(step).toBeGreaterThanOrEqual(0);
+  expect(job[step + 1].trimEnd()).toBe("        timeout-minutes: 3");
 });
