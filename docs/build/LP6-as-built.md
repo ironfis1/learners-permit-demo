@@ -171,3 +171,43 @@ Same machine. `npx -y -p node@20 -- node -v` printed **v20.20.2**. Each run was 
 4. **The `workerd` mode was not run here,** by design (sections 3.3 and 6, item 3). Job `workerd` in CI is its first run.
 5. **Spec revision 3, applied by chat.** CI job `workerd`'s first run on this pull request stopped at "Fetch wrangler": `wrangler` 4.171.1 requires Node 22.12 or newer and the job ran Node 20, as revision 2 specified. Scott approved revision 3 on 2026-12-08; chat changed the job's `node-version` to `"22"` and updated the spec in the same commit. Chat also ran the eight `workerd` faults (M1, M3, M5, M6, M8, M10, M12, M13) and repeated the six Node faults on this branch at bc3b3fd in its Linux sandbox (Node v22.23.5): each was caught by the test 3.3 names (M10 also failed 38 other API tests, M13 kept the suite's server from becoming ready). Clean runs there: Node mode 120 passed, 7 skipped; `workerd` mode 123 passed, 4 skipped.
 6. **Spec revision 4, applied by chat.** CI job `workerd`'s run at 76fadeb gave 65 passed, 1 failed, 4 skipped, 57 did not run, in 152 s. The failure was LP1-R15 timing out after `page.reload()` with no audit row. The page shows the row as soon as the reviewer clicks, before `POST /api/review` is stored, so a reload can read `/api/state` first. Chat reproduced the failure on both runtimes by delaying each `decisions_log` insert by 0.5 s with a database trigger, and the fixed test (wait for the POST to answer 201, then reload) passed on both with the delay in place. The trigger was removed. Scott approved revision 4 on 2026-12-08.
+
+## Revision 2, Gate 2
+
+**Run by Scott on 2026-12-11 from his local clone on main, with commands from chat.** Spec `docs/build/LP6.md` revision 4, then revision 5 for step 12. Recorded by chat. Upsun was not touched.
+
+### Steps
+
+1. **Sign in.** `npx wrangler@4.171.1 login` and `whoami` showed one account, the one with Workers Paid, with Workers write access.
+2. **Neon.** Created with the Neon CLI (`neonctl`): project `learners-permit-demo`, free plan, Postgres 16, AWS US East (Ohio) (`aws-us-east-2`), database `learners_permit_demo`, compute fixed at 0.25. Nothing was created in it by hand.
+3. **Hyperdrive.** `learners-permit-demo`, created with `--caching-disabled`. The direct connection string went from the Neon CLI into a shell variable and straight into `wrangler hyperdrive create`, so it was never shown. `wrangler hyperdrive get` confirmed `"caching": { "disabled": true }` and Neon's direct host, not the pooled one.
+4. **The id in the repo.** PR 51 put the id in `wrangler.jsonc`; CI green on both jobs (`workerd` 2 min 20 s); merged.
+5. **Anthropic.** A new key `learners-permit-demo`, created by Scott in the demo's workspace.
+6. **First deploy.** `wrangler deploy` uploaded the Worker, its two static files and the hourly trigger. Address: `https://learners-permit-demo.reasinger-ops.workers.dev`.
+7. **Secrets.** `ANTHROPIC_API_KEY` typed into wrangler's hidden prompt; `SESSION_SECRET` and `ADMIN_RESET_TOKEN` piped from `crypto.randomBytes(32)`. `wrangler secret list` showed the three names.
+8. **Workers Builds.** Connected to `ironfis1/learners-permit-demo`, production branch `main`, deploy command `npx wrangler deploy`, preview builds off.
+9. **Usage alert.** A Cloudflare budget alert, threshold $1, to Scott. The plan fee does not count toward it, so any usage-based charge sends an email.
+10. **Live checks:** below.
+11. **Required check.** Main's required checks are `test` and `workerd` (checked by chat on GitHub).
+12. **The public link.** `permit.reasinger.net` was created in cPanel and redirects permanently, path kept, to the `workers.dev` address. Over `http` it answers 301 to `https://learners-permit-demo.reasinger-ops.workers.dev/`. Over `https` there is no certificate yet (revision 5, below).
+
+### Live checks
+
+| # | Result |
+|---|---|
+| L1 | Pass. `GET /` 200 with a `sid` cookie; `GET /api/state` 200, `{"reviewed":[],"revokedCategories":[]}`, 1.83 s (first query after deploy); `tools/list` on `POST /mcp` 200 with the four tools |
+| L2 | Pass, reported by Scott: the review stayed on the audit trail after a reload |
+| L3 | Pass. Run 48807226950 of `burst-spend-check.yml`, `calls_per_session` 101, `spoof_check` true: visitor A calls 1 to 100 answered 200 and call 101 429; visitor B all 101 calls 429; visitor C 429 with the per-IP message. Read by chat from the run's log. Spend $0.32, reported by Scott from the Anthropic console |
+| L4 | Pass, reported by Scott: one recommendation from his machine right after L3 |
+| L5 | Pass, reported by Scott: after the 10:00 AM (Indianapolis) scheduled run, the L2 review was gone |
+| L6 | Pass, reported by Scott; he did not give the timed figure |
+| L-R-http | Pass: `http://permit.reasinger.net/` answers 301 to the `workers.dev` address |
+
+### Deviations
+
+1. **Wrangler reads `.env` unless told not to.** Every `wrangler` command, not only `wrangler dev`, loads `.env` and `.env.local` from the folder it runs in into its own process environment, unless `--env-file` names other files. Chat found this in wrangler 4.171.1's source after steps 1 to 3, so those commands read Scott's `.env` into memory; the file was not changed, moved or sent. From step 6 on, every `wrangler` command carried `--env-file=.env.none` with that file present and empty (in the clone's `.git/info/exclude`). The file must exist: Node also reads `--env-file` and stops with "not found" when it is missing, which is what the first try did. Chat proved in its sandbox that with the flag a `.env` value does not reach wrangler.
+2. **Local side effects.** `wrangler hyperdrive create` offered to add the binding to `wrangler.jsonc` and Scott accepted; that local edit was discarded with `git restore` (PR 51 made the change). The Neon CLI wrote a `.neon` context file in the clone; it is in `.git/info/exclude`.
+3. **Step 12 over `https` (spec revision 5).** cPanel lists `permit.reasinger.net` with no certificate, has no AutoSSL, and Namecheap's own free certificate lasts one year and then costs money. Scott chose on 2026-12-11 to close Gate 2 with the `http` redirect checked and to add a free Let's Encrypt certificate in Gate 3, where L-R runs over `https`.
+4. **The Cloudflare connector was not used.** Every step ran from Scott's clone or the dashboards, as the spec says.
+
+Upsun still serves the old address. D-016's 14 days start 2026-12-11.
