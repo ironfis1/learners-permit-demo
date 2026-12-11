@@ -13,7 +13,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # LP1 Change F (standard rule 13): fail fast instead of hanging.
-    timeout-minutes: 3
+    # LP6 revision 6: the 3-minute limit is on the test step; the job gets 6 so a
+    # slow Ubuntu package mirror during setup cannot cancel it.
+    timeout-minutes: 6
 
     # Postgres 16 to match the version deployed on Upsun (.upsun/config.yaml).
     # The app's own initDb() creates the decisions_log table against this
@@ -74,6 +76,7 @@ jobs:
         run: npx playwright install chromium
 
       - name: Run Playwright specs (logic, ui, api-mocked)
+        timeout-minutes: 3
         run: npm run test:e2e
 
       - name: Upload Playwright report on failure
@@ -89,7 +92,9 @@ jobs:
   # `wrangler dev` with a local Postgres (tests/support/runtime.js).
   workerd:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    # LP6 revision 6: the 3-minute limit is on the test step; the job gets 6 so a
+    # slow Ubuntu package mirror during setup cannot cancel it.
+    timeout-minutes: 6
 
     services:
       postgres:
@@ -148,6 +153,7 @@ jobs:
         run: npx -y wrangler@4.171.1 --version
 
       - name: Run the whole suite against the Worker
+        timeout-minutes: 3
         run: npm run test:e2e
 
       - name: Upload Playwright report on failure
