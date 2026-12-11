@@ -8,8 +8,9 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 | 2 | 2026-12-08 | Replaces revision 1. The app runs as a plain Worker on Scott's existing Workers Paid plan, with Postgres on Neon's free plan, at $0 extra (goals revision 2). Gate 1 is rebuilt; revision 1's container pieces are removed. |
 | 3 | 2026-12-08 | CI job `workerd` runs on Node 22, not Node 20: `wrangler` 4.171.1 requires Node 22.12 or newer, and its first run on PR 50 stopped at "Fetch wrangler". Job `test` and Scott's desktop runs stay on Node 20. Approved by Scott on 2026-12-08. |
 | 4 | 2026-12-08 | Test LP1-R15 waits for the stored review (`POST /api/review` answering 201) before it reloads the page. The page shows the audit row before its POST lands, so the reload could read the state first; CI job `workerd` failed that way on PR 50. A test race, not an app change. Approved by Scott on 2026-12-08. |
+| 5 | 2026-12-11 | The `https` half of the public link moves from Gate 2 to Gate 3. Scott's Namecheap cPanel has no AutoSSL, and Namecheap's own free certificate lasts one year and then costs money, so `https://permit.reasinger.net` had no certificate at Gate 2. Gate 2 sets the redirect and checks it over `http`; Gate 3 adds a free Let's Encrypt certificate and runs L-R over `https`. Approved by Scott on 2026-12-11. |
 
-Status: **revision 4, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, and approved revisions 3 and 4 the same day. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
+Status: **revision 5, locked.** Scott locked revision 2 on 2026-12-08, with the three choices in section 6, approved revisions 3 and 4 the same day, and approved revision 5 on 2026-12-11. Three gates, each on Scott's go. Gate 1 is built by Claude Code. Gate 2 is run by Scott with exact commands from chat. Gate 3 is built by Claude Code after Gate 2 passes.
 
 ## 1. Why
 
@@ -181,7 +182,7 @@ Chat gives Scott each command whole and ready to paste, at the time, in PowerShe
 L3 makes about 100 real calls, about $0.33 at D-004's measured cost.
 
 11. **Required check:** Scott adds `workerd` to main's required checks.
-12. **The public link:** at Namecheap cPanel, `permit.reasinger.net` redirects permanently, path kept, to the `workers.dev` address. Chat gives the exact steps. **L-R:** `https://permit.reasinger.net/` and `/api/state` each answer 301 to the same path on `workers.dev`. `/mcp` clients use the `workers.dev` address, because a 301 does not carry a POST.
+12. **The public link:** at Namecheap cPanel, `permit.reasinger.net` redirects permanently, path kept, to the `workers.dev` address. Chat gives the exact steps. **L-R-http (revision 5):** `http://permit.reasinger.net/` answers 301 to the same path on `workers.dev`. The `https` check, L-R, moves to Gate 3 (5.2). `/mcp` clients use the `workers.dev` address, because a 301 does not carry a POST.
 
 If any live check fails, stop. Visitors still have Upsun. Chat records the results in the as-built note.
 
@@ -196,8 +197,9 @@ If any live check fails, stop. Visitors still have Upsun. Chat records the resul
 ### 5.2 Acceptance
 
 1. CI green on both jobs, same totals as Gate 1. The diff touches only the files in 5.1 and the as-built note, and in `src/` changes comments only.
-2. **L7:** after the merge, the live page shows the new `og:url` within 15 minutes. L-R is repeated.
-3. **L8:** after 7 days, chat records Cloudflare's and Neon's usage pages: no charge beyond the existing plan (goals criterion 8).
+2. **The certificate (revision 5):** before L-R, Scott installs a free Let's Encrypt certificate for `permit.reasinger.net` with `acme.sh` over his cPanel account's SSH, deployed through cPanel's own interface so it renews itself before each expiry. Chat gives the exact commands. No paid certificate, and the redirect stays as Gate 2 set it. **L-R:** `https://permit.reasinger.net/` and `/api/state` each answer 301 to the same path on `workers.dev`.
+3. **L7:** after the merge, the live page shows the new `og:url` within 15 minutes. L-R is repeated.
+4. **L8:** after 7 days, chat records Cloudflare's and Neon's usage pages: no charge beyond the existing plan (goals criterion 8).
 
 ### 5.3 Retiring Upsun (D-016)
 
