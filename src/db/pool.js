@@ -1,10 +1,8 @@
 const { Client } = require("pg");
 
-// Upsun doesn't inject a single connection-string env var - it exposes
-// discrete POSTGRESQL_* vars per the "postgresql" relationship in
-// .upsun/config.yaml. The .environment file at the app root (auto-sourced
-// by Upsun) assembles those into DATABASE_URL, per Upsun's documented
-// pattern for Node apps. Locally, set DATABASE_URL directly in .env against
+// On Cloudflare, DATABASE_URL is the connection string of the Worker's
+// Hyperdrive binding, which reaches Postgres on Neon (cloudflare/worker.mjs
+// sets it on each request). Locally, set DATABASE_URL directly in .env against
 // whatever Postgres instance you're using for dev.
 //
 // LP6 change B (docs/build/LP6.md): no pool. Cloudflare's runtime does not let

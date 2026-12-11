@@ -211,3 +211,31 @@ Same machine. `npx -y -p node@20 -- node -v` printed **v20.20.2**. Each run was 
 4. **The Cloudflare connector was not used.** Every step ran from Scott's clone or the dashboards, as the spec says.
 
 Upsun still serves the old address. D-016's 14 days start 2026-12-11.
+
+## Revision 2, Gate 3
+
+**Built by Claude Code on 2026-12-11 on branch `build/LP6-gate3`, from spec `docs/build/LP6.md` revision 5, changes N and O (section 5.1).** Live address: https://learners-permit-demo.reasinger-ops.workers.dev
+
+### Changes per file
+
+- **`public/index.html` (change N):** `og:url` is `https://learners-permit-demo.reasinger-ops.workers.dev/` and `og:image` is `https://learners-permit-demo.reasinger-ops.workers.dev/learners-permit-demo-og.png`. Nothing else on the page changed.
+- **`src/server.js` (comments only):** the `trust proxy` comment names the Worker as the one hop, which sets `X-Forwarded-For` to the visitor's `CF-Connecting-IP` and nothing else (`cloudflare/client-ip.js`). The setting stays 1.
+- **`src/db/pool.js` (comments only):** `DATABASE_URL` on Cloudflare is the Hyperdrive binding's connection string to Neon, set by the Worker on each request. The `.upsun/` and `.environment` explanation is gone.
+- **`src/mcp/server.js` (comments only):** "Upsun's routing layer" became "the hosting layer in front of the app".
+- **`src/routes/recommendation.js` (comments only):** `LP_ANTHROPIC_BASE_URL` stays unset on the live Worker (`wrangler.jsonc` does not set it).
+- **`package.json`:** `description` ends "running as a Cloudflare Worker." in place of "(Upsun trial build).".
+- **`README.md`:** the deploy section "Deploying to Cloudflare (LP6)" describes the Worker, Neon and Hyperdrive, with every command as `npx wrangler@4.171.1 ... --env-file=.env.none`. It explains that every `wrangler` command loads `.env` from the folder it runs in unless `--env-file` names another file, so `.env.none` must be present and empty, and says never to create `.dev.vars`. The live limits point to `vars` in `wrangler.jsonc`, the admin reset example uses the live address, and a new paragraph under "Tests / CI" explains the suite's two runtimes (Node, and `LP_RUNTIME=workerd` in CI job `workerd`). The Upsun history lines in "Status" and the intro are unchanged (section 5.3).
+- **`.github/workflows/live-regression.yml`:** the example address in the comments and in the `base_url` input description is the `workers.dev` address. The input description and the comments also say that the Worker's burst guard can answer 429 to a full browser run from one address. The reseed comment no longer names `upsun ssh`.
+- **`playwright.config.js`:** the example address in the `LIVE_BASE_URL` comment is the `workers.dev` address.
+
+### Test run
+
+Scott's Windows desktop, PowerShell, `DATABASE_URL` set in the shell to the CI database string (not from `.env`), Postgres 16 in a local Docker container. `npx -y -p node@20 -- node -v` gave v20.20.2. `npx -y -p node@20 -- node node_modules/@playwright/test/cli.js test`: **120 passed, 7 skipped, no retries or flaky tests, 32.9 s** (34.0 s wall). The first attempt had no Postgres running, so every database test failed with `ECONNREFUSED` on port 5432. Scott started the container and the same command was run again. That rerun is the result above.
+
+### Deviations
+
+1. **The README title's em dash is now a hyphen**, to meet the spec's "No em dash character anywhere" in a file this gate edits.
+2. **Upsun text outside the files 5.1 names was left as it is:** `.env.example` (two comments), `.github/workflows/ci.yml` line 18 (Postgres 16 "to match the version deployed on Upsun"), and `cloudflare/worker.mjs` (the hourly reset "as Upsun's cron ran it", which reads as history). The README intro ("eventually deploy to Upsun") was also left, as a history line for 5.3. These are candidates for the retiring pull request (5.3).
+3. **The README's live-environment seed line (`upsun ssh -- "npm run seed"`)** was removed with the rest of the Upsun deploy section and not replaced. The Worker has no shell, and the spec names no seeding path on Cloudflare.
+4. **No `wrangler` command was run** in this gate. The README's commands are the ones Gate 2 used, as recorded above. The Hyperdrive example takes the connection string from a shell variable (`$NEON_DIRECT_URL`).
+5. **CI's `workerd` job is the first run of this gate's changes on Cloudflare's runtime.** Only the Node suite ran here (section 6, item 3).

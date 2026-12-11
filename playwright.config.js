@@ -6,7 +6,7 @@
 // environment before `npx playwright test` runs.
 //
 // Day 5 (U3/U4): set LIVE_BASE_URL to point the whole suite at an already-
-// deployed instance (e.g. the live Upsun URL) instead of spinning up a local
+// deployed instance (e.g. https://learners-permit-demo.reasinger-ops.workers.dev) instead of spinning up a local
 // server - this is what "regression pass against the live deployment, not
 // just localhost" requires, per the QA-lead review in Day5 spec. Note this
 // runs the real reset/review flow against whatever database that URL is
