@@ -26,7 +26,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000"
+      "id": "c6cef89523c84a18bbbfabf6f22d6b5c"
     }
   ],
   // One set of rate-limit counters for every copy of the Worker.
