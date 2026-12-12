@@ -24,7 +24,7 @@ const MAX_ANSWER_CHARS = 4000;
 // suite can point the server at a local stub. Deliberately not
 // ANTHROPIC_BASE_URL, which some tooling sets on its own. Read at call time,
 // so the resolved value can be checked without making a call. Stays unset on
-// Upsun.
+// the live Worker (wrangler.jsonc does not set it).
 function anthropicEndpoint() {
   const base = (process.env.LP_ANTHROPIC_BASE_URL || DEFAULT_ANTHROPIC_BASE_URL).replace(/\/+$/, "");
   return `${base}/v1/messages`;

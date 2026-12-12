@@ -1,19 +1,21 @@
 name: Live Regression (Day 5)
 
 # Manually triggered - runs the same Playwright suite as ci.yml, but against
-# an already-deployed URL (e.g. the live Upsun production URL) instead of a
+# an already-deployed URL (e.g. https://learners-permit-demo.reasinger-ops.workers.dev) instead of a
 # local server + fresh database. This is what Day 5's U3/U4 require: a
 # regression pass against the actual live deployment, not just localhost.
 #
 # Warning: this exercises the real POST /api/admin/reset and POST /api/review
 # routes against whatever database the target URL is backed by. If pointed at
-# a demo-facing URL, reseed afterward (npm run seed via `upsun ssh`) before
-# sending that link to anyone.
+# a demo-facing URL, reseed afterward (npm run seed with DATABASE_URL set to
+# that database) before sending that link to anyone. The Worker's burst guard
+# (RATE_LIMIT_BURST_PER_10_SECONDS in wrangler.jsonc) can answer 429 to a full
+# browser run, since every test comes from one address.
 on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: "Live URL to test against (e.g. https://main-bvxea6i-rrshddwezjuei.us-3.platformsh.site)"
+        description: "Live URL to test against (e.g. https://learners-permit-demo.reasinger-ops.workers.dev). The Worker's burst guard can answer 429 to a full browser run from one address."
         required: true
         type: string
 

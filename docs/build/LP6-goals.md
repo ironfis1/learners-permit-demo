@@ -92,7 +92,7 @@ LP6 succeeds when the live demo runs on Cloudflare with the same behavior and sp
 | 7 | A merge to main deploys. | Gate 3's merge changes `og:url`; the live page shows it within 15 minutes. |
 | 8 | Hosting costs $0 extra. | The Cloudflare and Neon usage pages after the first 7 days show no charges beyond the existing plan, recorded in the as-built note. |
 | 9 | Upsun is retired. | Per D-016: project deleted, its Anthropic key revoked, `.upsun/` and `.environment` removed. |
-| 10 | The suite stays within the standard. | Default run under 60 seconds on Node 20; each CI job under 3 minutes; no retries. |
+| 10 | The suite stays within the standard. | Default run under 60 seconds on Node 20; each CI test step under 3 minutes (spec revision 6, approved by Scott 2026-12-11: package setup on GitHub's runner is outside the limit); no retries. |
 
 ## Scope
 

@@ -1,4 +1,4 @@
-# Learner's Permit — Live Decision Console
+# Learner's Permit - Live Decision Console
 
 The Learner's Permit demo, wrapped as a real Node/Express app so it can run outside a Claude.ai artifact context and eventually deploy to Upsun. Originally a standalone HTML artifact (`learners_permit_demo.html`); this repo is the multi-day build that turns it into a deployable, testable, publicly-shareable app.
 
@@ -21,40 +21,48 @@ Before this app is ever deployed somewhere publicly reachable:
 2. Set a real `SESSION_SECRET` (not the `dev-secret-change-me` default) via `openssl rand -hex 32`.
 3. Confirm the rate limits are set to sane values for the deployment. Code defaults: `RATE_LIMIT_PER_SESSION_PER_HOUR` 15, `RATE_LIMIT_PER_IP_PER_HOUR` 30, `RATE_LIMIT_RECOMMENDATIONS_PER_HOUR` 150 (app-wide ceiling on calls to Claude), `RATE_LIMIT_MCP_PER_IP_PER_HOUR` 60.
 
-**Live limits (checked 2026-12-06):** 100 per session (environment-level variable, which overrides the 15 in `.upsun/config.yaml`), 100 per IP (project-level variable), 150 app-wide and 60 per IP on `/mcp` (code defaults, not set on Upsun). Measured cost is about $0.0033 per recommendation, so the worst hour the ceiling allows is about $0.50. See D-004 in `docs/decisions.md`.
+**Live limits:** the values under `vars` in `wrangler.jsonc` are the live limits: per session, per IP, app-wide and per IP on `/mcp`, plus the Worker's burst guard per address (`RATE_LIMIT_BURST_PER_10_SECONDS`), which answers a flood before it reaches the app. Measured cost is about $0.0033 per recommendation, so the worst hour the app-wide ceiling allows is about $0.50. See D-004 in `docs/decisions.md`.
 
 **Confirmation:** step 1 is done. The spend cap is set on this app's Anthropic API key in the console, and has been since before the public deploy (confirmed by Scott, 2026-12-01).
 
-## Deploying to Upsun (Day 3)
+## Deploying to Cloudflare (LP6)
 
-`.upsun/config.yaml` defines a `nodejs:20` app with a small `postgresql:16` service bound via the `postgresql` relationship. Upsun doesn't inject a single `DATABASE_URL` - the `.environment` file at the repo root assembles one at container start from the discrete `POSTGRESQL_*` vars the relationship exposes (Upsun's documented pattern; see comments in that file).
+The live demo is one Cloudflare Worker, `learners-permit-demo`, at https://learners-permit-demo.reasinger-ops.workers.dev. `permit.reasinger.net` redirects there permanently, path kept; MCP clients use the `workers.dev` address, because a 301 does not carry a POST. `docs/build/LP6.md` is the spec and `docs/decisions.md` D-015 the decision.
 
-Secrets are never committed to `.upsun/config.yaml` (it's in Git). Set them as project variables before or after the first push:
+- **The Worker.** `cloudflare/worker.mjs` runs the same Express app on Cloudflare's runtime (workerd), configured by `wrangler.jsonc`. The files in `public/` are served as static assets; `/` goes to the Worker first so the app issues the session cookie. Every copy of the Worker counts against one set of rate-limit counters, kept in a Durable Object (`cloudflare/limits.mjs`). An hourly cron trigger runs the global reset. If `SESSION_SECRET` is unset or the development default, every request answers 503.
+- **Neon.** Postgres 16 on Neon's free plan: project `learners-permit-demo`, database `learners_permit_demo`. Nothing is created in it by hand; the app's first query makes the table.
+- **Hyperdrive.** The configuration `learners-permit-demo` connects the Worker to Neon's direct (not pooled) connection string, with query caching off. Its id is in `wrangler.jsonc` under `hyperdrive`, bound as `HYPERDRIVE`; the Worker reads the connection string on each request.
 
-```
-upsun variable:create --level project --name env:ANTHROPIC_API_KEY --value <your key> --sensitive true
-upsun variable:create --level project --name env:SESSION_SECRET --value "$(openssl rand -hex 32)" --sensitive true
-# optional, defaults are already sane:
-upsun variable:create --level project --name env:RATE_LIMIT_PER_SESSION_PER_HOUR --value 15
-upsun variable:create --level project --name env:RATE_LIMIT_PER_IP_PER_HOUR --value 30
-upsun variable:create --level project --name env:RATE_LIMIT_RECOMMENDATIONS_PER_HOUR --value 150
-upsun variable:create --level project --name env:RATE_LIMIT_MCP_PER_IP_PER_HOUR --value 60
-```
+`wrangler` is never a dependency of this repo: it runs as `npx wrangler@4.171.1`. Every `wrangler` command, not only `wrangler dev`, loads `.env` (and `.env.local`) from the folder it runs in into its own environment unless `--env-file` names another file. So every command below carries `--env-file=.env.none`, with that file present and empty in the folder you run from (keep it out of Git, for example in `.git/info/exclude`). The file must exist: Node also reads `--env-file` and stops with "not found" when it is missing. Never create a `.dev.vars` file: `wrangler dev` always reads it.
 
-Then push and get the live URL:
+Sign in, and check the account is the one with Workers Paid:
 
 ```
-upsun push
-upsun url
+npx wrangler@4.171.1 login --env-file=.env.none
+npx wrangler@4.171.1 whoami --env-file=.env.none
 ```
 
-After the first deploy, Upsun deploys main from GitHub whenever it changes, so a merged pull request goes live without `upsun push` (`docs/decisions.md` D-006). To check the variables, use `upsun variable:list`; `upsun variable:get` needs the full name, `env:` prefix included.
+Create the Hyperdrive configuration from Neon's direct connection string, held in a shell variable so it never shows on screen, then put the id it prints into `wrangler.jsonc`:
 
-To seed realistic demo data on the live environment: `upsun ssh -- "npm run seed"`.
+```
+npx wrangler@4.171.1 hyperdrive create learners-permit-demo --caching-disabled --connection-string="$NEON_DIRECT_URL" --env-file=.env.none
+```
+
+Deploy, then set the three secrets. Secrets are typed or piped into `wrangler secret put`, never written into a file or into `wrangler.jsonc`. `SESSION_SECRET` and `ADMIN_RESET_TOKEN` are random values piped straight in:
+
+```
+npx wrangler@4.171.1 deploy --env-file=.env.none
+npx wrangler@4.171.1 secret put ANTHROPIC_API_KEY --env-file=.env.none
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" | npx wrangler@4.171.1 secret put SESSION_SECRET --env-file=.env.none
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" | npx wrangler@4.171.1 secret put ADMIN_RESET_TOKEN --env-file=.env.none
+npx wrangler@4.171.1 secret list --env-file=.env.none
+```
+
+After that, Workers Builds deploys main from GitHub whenever it changes, so a merged pull request goes live without running `wrangler deploy` (`docs/decisions.md` D-006).
 
 Every visitor gets their own private queue/audit-trail/permit-stage, keyed to their session cookie - there's no shared global state to step on. A "Reset My Demo" button is right in the page header; it hits `POST /api/reset` and clears only the calling visitor's own rows. Click it as many times as you like.
 
-To wipe *everyone's* history at once (the real global reset, not exposed in any UI): `curl -X POST https://<live-url>/api/admin/reset -H "X-Admin-Token: $ADMIN_RESET_TOKEN"`. This is gated by `ADMIN_RESET_TOKEN` (see `.env.example`), a separate secret from the session cookie every visitor gets automatically - only the person holding that token can trigger it.
+To wipe *everyone's* history at once (the real global reset, not exposed in any UI): `curl -X POST https://learners-permit-demo.reasinger-ops.workers.dev/api/admin/reset -H "X-Admin-Token: $ADMIN_RESET_TOKEN"`. This is gated by `ADMIN_RESET_TOKEN` (see `.env.example`), a separate secret from the session cookie every visitor gets automatically - only the person holding that token can trigger it.
 
 ## MCP server (Day 4)
 
@@ -63,6 +71,8 @@ To wipe *everyone's* history at once (the real global reset, not exposed in any 
 ## Tests / CI (Day 4)
 
 `npm run test:e2e` runs the Playwright suite (`tests/logic.spec.js`, `ui.spec.js`, `api-mocked.spec.js`) against a real local instance of the app - requires `DATABASE_URL` pointed at a Postgres instance (no `ANTHROPIC_API_KEY` needed, since these specs never call the real Anthropic route). `.github/workflows/ci.yml` runs the same suite on every push/PR against a disposable `postgres:16` service container. Full test catalog, including groups not yet wired into the CI gate (persistence/hydration, session-gate/rate-limit, MCP tools, preview-environment cloning): `Learners_Permit_Demo_TestPlan_v3.md`.
+
+The suite runs on two runtimes (`tests/support/runtime.js`). By default every server the tests start is the app on Node (`npm start`); CI job `test` runs it that way on Node 20, as does a desktop run. With `LP_RUNTIME=workerd`, every server is the Cloudflare Worker under `npx -y wrangler@4.171.1 dev`, with the local Hyperdrive connection pointed at the test database, `.env` loading turned off, and no `.dev.vars` file. That mode runs on Linux or macOS only; CI job `workerd` runs it on Node 22, which `wrangler` 4.171.1 requires. The tests in `tests/cloudflare.spec.js` that start or call the Worker are skipped on Node. Main requires both jobs.
 
 ## Status
 

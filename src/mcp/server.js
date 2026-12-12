@@ -6,7 +6,7 @@
 // connection. We use the stateless mode deliberately, not as an untested
 // fallback: none of these four tools need streaming (they return a single
 // JSON result each), and a stateless request/response cycle sidesteps any
-// risk of Upsun's routing layer buffering or timing out a long-lived SSE
+// risk of the hosting layer in front of the app buffering or timing out a long-lived SSE
 // connection entirely, rather than discovering that risk live. A fresh
 // McpServer + transport is created per request per the SDK's own documented
 // stateless pattern (examples/server/simpleStatelessStreamableHttp.js).
