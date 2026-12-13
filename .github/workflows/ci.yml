@@ -12,6 +12,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # LP3 revision 2 change C (D-008): skipped only when job changes says the
+    # commit changes docs alone. If changes fails, its output is empty and this
+    # job runs, so a broken check never skips the tests.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     # LP1 Change F (standard rule 13): fail fast instead of hanging.
     # LP6 revision 6: the 3-minute limit is on the test step; the job gets 6 so a
     # slow Ubuntu package mirror during setup cannot cancel it.
@@ -92,6 +97,11 @@ jobs:
   # `wrangler dev` with a local Postgres (tests/support/runtime.js).
   workerd:
     runs-on: ubuntu-latest
+    # LP3 revision 2 change C (D-008): skipped only when job changes says the
+    # commit changes docs alone. If changes fails, its output is empty and this
+    # job runs, so a broken check never skips the tests.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     # LP6 revision 6: the 3-minute limit is on the test step; the job gets 6 so a
     # slow Ubuntu package mirror during setup cannot cancel it.
     timeout-minutes: 6
@@ -163,3 +173,45 @@ jobs:
           name: playwright-report-workerd
           path: playwright-report/
           retention-days: 14
+
+  # LP3 revision 2 change C (docs/build/LP3.md, D-008): decides whether a pull
+  # request or a push to main changes only documentation: files under docs/ or
+  # ending in .md, the same files the Workers Builds watch paths skip (issue #56).
+  # It is last in the file so job test stays first (LP3-R3); `needs:` sets the
+  # order the jobs run in.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      docs_only: ${{ steps.decide.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # A pull request run checks out GitHub's merge commit, whose first parent
+      # is the base branch, so HEAD^1 to HEAD is what the merge would bring in.
+      # A push compares with the commit main was at before the push.
+      - name: List changed files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="HEAD^1"
+          else
+            git fetch --depth=1 origin "$BEFORE"
+            base="$BEFORE"
+          fi
+          git diff --name-only --no-renames "$base" HEAD > changed-files.txt
+          cat changed-files.txt
+
+      - name: Decide whether only docs changed
+        id: decide
+        run: |
+          if [ -s changed-files.txt ] && ! grep -Ev '^docs/|\.md$' changed-files.txt > /dev/null; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
