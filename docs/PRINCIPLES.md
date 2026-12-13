@@ -1,6 +1,6 @@
 # The Learner's Permit: what this demo shows
 
-This file states The Learner's Permit as this demo shows it. The definition of record is kept by Scott Reasinger outside this repository. This file follows it and never adds to it: a change here follows a change there.
+This file states The Learner's Permit as this demo shows it. The demo is a lab: ideas are built and tested here first, as long as they follow the Two-Axis Trust Model. Scott Reasinger keeps the definition of record outside this repository and decides which lessons from the lab go into it. What this file says The Learner's Permit is follows that definition; what it says about the demo can change with the demo (`docs/decisions.md` D-010).
 
 ## The idea
 
