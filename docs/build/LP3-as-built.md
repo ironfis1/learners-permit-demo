@@ -66,3 +66,44 @@ Result: all 13 faults caught by an LP3 test, each by the test the spec's scratch
 
 - Before merge: Scott and chat Claude review the fault results (5.2 item 7).
 - After merge: Scott checks that the push run on main passes and saves the browser cache (5.2 item 6).
+
+## Revision 2 (branch `claude/project-thread-rc0qeu`, 2026-12-13)
+
+Written and built by chat in one pull request, as LP6 revision 6 was.
+
+### What was built
+
+- **C:** job `changes` added last in `ci.yml`; jobs `test` and `workerd` given `needs: changes` and the `if:` in change C. `docs/decisions.md` D-008 extended.
+- **Tests:** LP3-R4 to LP3-R6 added at the end of `tests/workflow-pins.spec.js`, with `node:os` and `node:child_process` required at the top. The five tests above them are unchanged.
+
+### Deviations
+
+None.
+
+### Before the change (standard rule 16)
+
+With main's `ci.yml` (62aa110) and the new tests, LP3-R4, LP3-R5 and LP3-R6 fail; LP3-R1 to LP3-R3 and the two pin tests pass.
+
+### Fault check (5.3 item 1)
+
+Chat sandbox, Linux, Node v22.23.5, Playwright from `npm ci`, `tests/workflow-pins.spec.js` only (it reads files and runs bash; no server). Each fault applied alone to `ci.yml`, then the file restored.
+
+| Fault | Failed |
+|---|---|
+| H14 | LP3-R4 |
+| H15 | LP3-R4 |
+| H16 | LP3-R4 |
+| H17 | LP3-R5 |
+| H18 | LP3-R5 |
+| H19 | LP3-R6 |
+| H20 | LP3-R5 |
+| H21 | LP3-R5 |
+| H22 | LP3-R6 |
+| H23 | LP3-R6 |
+| H24 | LP3-R4 |
+| H25 | LP3-R6 |
+| clean | nothing; 8 of 8 passed |
+
+### CI on this pull request (5.3 item 2)
+
+Recorded in the pull request.

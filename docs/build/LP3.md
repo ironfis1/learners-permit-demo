@@ -5,8 +5,9 @@ Spec for Claude Code. Repo: `ironfis1/learners-permit-demo`. Follows `ironfis1/s
 | Revision | Date | Change |
 |---|---|---|
 | 1 | 2026-12-04 | First version. |
+| 2 | 2026-12-13 | Change C: a commit that changes only documentation skips jobs `test` and `workerd`. Tests LP3-R4 to LP3-R6, faults H14 to H25, acceptance 5.3. Asked for and approved by Scott on 2026-12-13 ("Yes, lets change D-008"); merging the pull request locks it. Written and built by chat in the same pull request, as LP6 revision 6 was. |
 
-Status: **revision 1, awaiting Scott's lock.** Merging this spec's pull request locks it. Build only after LP2 (PR #29) is merged; LP3 starts from that main.
+Status: revision 1 locked and built (see `LP3-as-built.md`). **Revision 2, awaiting Scott's lock:** merging its pull request locks it.
 
 ## 1. Why
 
@@ -70,6 +71,17 @@ Consequence, recorded as D-008: a push to a branch with no pull request runs no 
 
 The version comes from the installed `@playwright/test`, so a Dependabot bump that changes it changes the key, and the next run downloads the matching browser. `actions/cache` is pinned to a full commit SHA, which the existing pin test requires; the SHA above is the `v4.3.0` tag, matching the v4 line of the repo's other actions.
 
+**C. Documentation-only commits skip both suites (revision 2).** Outcomes: a pull request or a push to main that changes only documentation reports `test` and `workerd` as passing without running them; any other change, including documentation and code together, runs both; and if the check that decides fails, both run. Documentation means a path under `docs/` or ending in `.md`, the same files the Workers Builds watch paths skip (issue #56).
+
+Why not a plain `paths-ignore`: `test` and `workerd` are required checks on main. A workflow that never starts on a docs-only pull request leaves both checks waiting forever, so the pull request cannot merge. A job skipped by its `if:` still reports, as skipped, and GitHub counts a skipped required check as passing.
+
+The change, in `ci.yml`:
+
+- A job `changes`, placed **last** in the file so job `test` stays first (LP3-R3), with `timeout-minutes: 2` and output `docs_only` from step `decide`. It checks out with `fetch-depth: 2` and `persist-credentials: false`. Step `List changed files` writes `git diff --name-only --no-renames "$base" HEAD` to `changed-files.txt`, where `base` is `HEAD^1` on a pull request (GitHub's merge commit, whose first parent is the base branch) and `github.event.before` on a push (fetched with `git fetch --depth=1`, passed through `env`, never written into the script). `--no-renames` lists a moved file under both paths, so moving code into `docs/` still counts as a code change. Step `Decide whether only docs changed` (`id: decide`) writes `docs_only=true` only when the list is not empty and every line matches `^docs/` or `\.md$`; otherwise `docs_only=false`.
+- Jobs `test` and `workerd` each get `needs: changes` and `if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}`. Without `!cancelled()`, a failed `changes` job would skip both suites, and skipped counts as passing. With it, a failed `changes` leaves `docs_only` empty and both suites run.
+
+Cost: on a code change, the two suites start after `changes` finishes, about 10 to 15 seconds later (UNVERIFIED until the first run; 5.3 records it). Free on GitHub's public-repo runners.
+
 **Not in this change, recorded as D-008:** no automatic retry of the install. A retry would hide a slow mirror the same way a test retry hides a flaky test (standard rule 15), and two attempts do not fit in 3 minutes. A slow install still fails the run; it should now be rare, and the log names the step.
 
 ## 4. Tests
@@ -81,6 +93,9 @@ Added to `tests/workflow-pins.spec.js`, which already runs in project `api` and 
 | LP3-R1 | The `on:` block of `ci.yml` (its lines up to the next top-level key, blank and comment lines left out) is exactly the four lines in change A. |
 | LP3-R2 | `ci.yml` has the four steps of change B, found by name, in that order, all before the step that runs `npm run test:e2e`. The version step has `id: pw` and reads `require('@playwright/test/package.json').version`. The cache step has `id: pw-cache`, uses `actions/cache` at a 40-character SHA, has `path: ~/.cache/ms-playwright` and has `key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}`. The system dependencies step runs `npx playwright install-deps chromium` and has no `if:`. The download step runs `npx playwright install chromium` with `if: steps.pw-cache.outputs.cache-hit != 'true'`. No step in `ci.yml` contains `--with-deps`. |
 | LP3-R3 | The first job under `jobs:` has the id `test`, and it has `timeout-minutes: 3`. |
+| LP3-R4 | (Revision 2.) Jobs `test` and `workerd` each have exactly `needs: changes` and `if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}`. Job `changes` has output `docs_only: ${{ steps.decide.outputs.docs_only }}` and no `needs:` or `if:`. |
+| LP3-R5 | (Revision 2.) The script of step `Decide whether only docs changed`, run in bash on a list of files, writes `docs_only=true` for `docs/decisions.md`; for `docs/build/LP3.md` and `README.md`; and for `docs/fixes/notes.txt`; and `docs_only=false` for `docs/decisions.md` with `src/server.js`; `src/server.js`; `src/docs/x.js`; `docsx/a.js`; `scripts/build.cmd`; `README.md` with `.github/workflows/ci.yml`; and an empty list. Skipped on Windows, which has no bash by default (standard rule 13). |
+| LP3-R6 | (Revision 2.) Job `changes` checks out with `fetch-depth: 2` and `persist-credentials: false`. Step `List changed files` uses `HEAD^1` on a pull request, fetches and uses `$BEFORE` otherwise, takes `BEFORE` from `github.event.before` through `env`, has no `${{` in its script, and runs `git diff --name-only --no-renames "$base" HEAD > changed-files.txt`. |
 
 The 97 existing tests stay as they are and pass. 100 tests in all, 50 in project `api`.
 
@@ -105,6 +120,18 @@ Apply each fault alone to `ci.yml`, run the full suite, then revert it with `git
 | H11 | Required check unchanged | Job `timeout-minutes` raised to `10` |
 | H12 | Required check unchanged | Job id renamed from `test` to `tests` |
 | H13 | Every action pinned | Cache step uses `actions/cache@v4` |
+| H14 | A failed decision never skips tests | `!cancelled() &&` removed from job `test`'s `if:` |
+| H15 | Code changes run both suites | `needs: changes` removed from job `workerd` |
+| H16 | A failed decision never skips tests | Both `if:` lines test `== 'false'` instead of `!= 'true'` |
+| H17 | Code changes run both suites | Pattern `^docs/` loses its `^` |
+| H18 | Code changes run both suites | Empty list counted as docs only (`-s` test removed) |
+| H19 | Code changes run both suites | `--no-renames` removed |
+| H20 | Code changes run both suites | Decide step always writes `docs_only=true` |
+| H21 | Code changes run both suites | Pattern `\.md$` becomes `md$` |
+| H22 | The whole change is checked | Pull request base `HEAD^1` becomes `HEAD` |
+| H23 | The whole change is checked | `fetch-depth: 2` removed |
+| H24 | Code changes run both suites | Job output `docs_only` hard-coded to `"true"` |
+| H25 | The whole change is checked | `BEFORE` taken from `github.event.pull_request.base.sha` |
 
 ### 5.2 Gate acceptance
 
@@ -115,6 +142,14 @@ Apply each fault alone to `ci.yml`, run the full suite, then revert it with `git
 5. **Diff review:** the only files changed are `.github/workflows/ci.yml`, `tests/workflow-pins.spec.js` (additions only) and the as-built note.
 6. **After merge, Scott checks** that the push run on main appears, passes and saves the browser cache (its cache step's post-job log line), so pull requests opened later can start with a cache hit.
 7. **Before merge,** Scott and chat Claude review the fault results.
+
+### 5.3 Revision 2 acceptance
+
+1. **Fault check:** H14 to H25, each applied alone to `ci.yml` and reverted, each fails the LP3 test the as-built note names. Run in the chat sandbox (Linux, Node 22) before the pull request opened; recorded in the as-built note.
+2. **The revision's own pull request** changes `ci.yml` and a test file, so its run must show job `changes` with `docs_only=false`, and `test` and `workerd` both running and passing.
+3. **Scott checks after merge:** the push run on main for the merge does the same as item 2 (the merge brings in code).
+4. **The next docs-only pull request** shows job `changes` with `docs_only=true` and `test` and `workerd` as skipped, and GitHub lets it merge. Its merge's push run on main shows the same. Until then, that a skipped required check counts as passing rests on GitHub's documentation, UNVERIFIED in this repo.
+5. **Before merge,** Scott and chat Claude review the fault results (O-2).
 
 ## 6. Scratch run (standard rule 8)
 
@@ -132,6 +167,8 @@ Before this spec went to Scott, change A, change B and the three tests were appl
   - `live-regression.yml` has the same combined install step and no `timeout-minutes`. It is manual and does not gate merges, so it is left alone here.
 - **Not checkable here:** how long `install-deps` takes on `ubuntu-latest`, and whether a pull request's second run restores the first run's cache. GitHub lets a pull request's runs restore caches saved by earlier runs of the same pull request or by the default branch; 5.2 items 1, 2 and 6 measure it.
 - **Cache safety:** a fork's pull request can only save caches scoped to its own pull request, so it cannot replace the browser that main's runs restore. `ci.yml` deploys nothing (Upsun deploys from main, D-006).
+
+**Revision 2 pins found:** LP3-R3 requires `test` to be the first job, so job `changes` goes last; LP3-R1's `on:` block does not change; the pin test requires the new checkout step's SHA, which is the one the other jobs use; branch protection requires `test` and `workerd` by name (checked through the GitHub API on 2026-12-13: contexts `test` and `workerd`, strict false, admins enforced), and neither name changes. No test reads a `.md` file or anything under `docs/`, so skipping the suites on those files skips no check of them.
 
 ## 7. Standard compliance (standard rule 10)
 
@@ -160,3 +197,5 @@ Checked against `ironfis1/standards/STANDARD.md` at 975e925.
 | 19. Adopted or forked code | None. |
 | 20. Main protected, test check required | The required check keeps its name (LP3-R3). |
 | 21. Dependency updates grouped monthly | `actions/cache` is covered by the existing `github-actions` group. |
+
+Revision 2, checked against `ironfis1/standards/STANDARD.md` at 3db2f52: rule 7, three outcomes in change C, broken twelve ways (H14 to H25); rule 8, pins listed after section 6; rule 11, faults H14 to H25; rule 12, LP3-R4 to LP3-R6 assert literals; rule 13, LP3-R5 skipped on win32 with the reason, the three tests read one file and run a short bash script; rule 14, no live service; rule 16, LP3-R4 to LP3-R6 fail on main before the change; rule 20, required check names unchanged. Rule 4 (builder never edits the spec): chat wrote this revision and the build in one pull request, as with LP6 revision 6; nothing in the build departs from this text.

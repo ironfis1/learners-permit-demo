@@ -3,6 +3,8 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { execFileSync } = require("node:child_process");
 
 const DIR = path.join(__dirname, "..", ".github", "workflows");
 
@@ -111,4 +113,93 @@ test("LP3-R3 the first job is test, its tests limited to 3 minutes (job 6, LP6 r
   const step = job.findIndex((line) => line.trimEnd() === "      - name: Run Playwright specs (logic, ui, api-mocked)");
   expect(step).toBeGreaterThanOrEqual(0);
   expect(job[step + 1].trimEnd()).toBe("        timeout-minutes: 3");
+});
+
+// LP3 revision 2 (docs/build/LP3.md change C, D-008): a commit that changes only
+// documentation skips both suites, and anything else runs them.
+
+// The lines of one top-level job, by id, ends trimmed.
+function ciJob(id) {
+  const start = CI_LINES.findIndex((line) => line.trimEnd() === `  ${id}:`);
+  if (start === -1) return [];
+  const next = CI_LINES.findIndex((line, i) => i > start && (/^ {2}\S/.test(line) || /^\S/.test(line)));
+  return CI_LINES.slice(start + 1, next === -1 ? undefined : next).map((line) => line.trimEnd());
+}
+
+// The script of the step with this name in job changes, as bash would get it.
+function changesStepScript(name) {
+  const job = ciJob("changes");
+  const at = job.indexOf(`      - name: ${name}`);
+  if (at === -1) return "";
+  const lines = [];
+  let inRun = false;
+  for (const line of job.slice(at + 1)) {
+    if (/^ {6}- /.test(line) || /^ {0,5}\S/.test(line)) break;
+    if (line === "        run: |") {
+      inRun = true;
+      continue;
+    }
+    if (inRun) {
+      if (line !== "" && !line.startsWith("          ")) break;
+      lines.push(line.slice(10));
+    }
+  }
+  return lines.join("\n");
+}
+
+test("LP3-R4 jobs test and workerd skip only when job changes says docs only, and run if it fails", () => {
+  for (const id of ["test", "workerd"]) {
+    const job = ciJob(id).filter((line) => !line.trim().startsWith("#"));
+    expect(job.filter((line) => /^ {4}needs:/.test(line))).toEqual(["    needs: changes"]);
+    expect(job.filter((line) => /^ {4}if:/.test(line))).toEqual([
+      "    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}",
+    ]);
+  }
+  const changes = ciJob("changes");
+  expect(changes).toContain("      docs_only: ${{ steps.decide.outputs.docs_only }}");
+  expect(changes.filter((line) => /^ {4}(needs|if):/.test(line))).toEqual([]);
+});
+
+test("LP3-R5 the decision is docs only for files under docs/ or ending in .md, and nothing else", () => {
+  test.skip(process.platform === "win32", "runs the step's script in bash, which Windows does not have by default");
+  const script = changesStepScript("Decide whether only docs changed");
+  expect(script).not.toBe("");
+  const cases = [
+    [["docs/decisions.md"], "true"],
+    [["docs/build/LP3.md", "README.md"], "true"],
+    [["docs/fixes/notes.txt"], "true"],
+    [["docs/decisions.md", "src/server.js"], "false"],
+    [["src/server.js"], "false"],
+    [["src/docs/x.js"], "false"],
+    [["docsx/a.js"], "false"],
+    [["scripts/build.cmd"], "false"],
+    [["README.md", ".github/workflows/ci.yml"], "false"],
+    [[], "false"],
+  ];
+  for (const [files, expected] of cases) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lp3-r5-"));
+    try {
+      fs.writeFileSync(path.join(dir, "changed-files.txt"), files.map((f) => `${f}\n`).join(""));
+      const output = path.join(dir, "output.txt");
+      fs.writeFileSync(output, "");
+      execFileSync("bash", ["-e", "-c", script], { cwd: dir, env: { ...process.env, GITHUB_OUTPUT: output } });
+      expect(`${files.join(", ")}: ${fs.readFileSync(output, "utf8")}`).toBe(`${files.join(", ")}: docs_only=${expected}\n`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("LP3-R6 the changed files are the whole merge for a pull request and the whole push on main, renames as two paths", () => {
+  const job = ciJob("changes");
+  expect(job).toContain("          fetch-depth: 2");
+  expect(job).toContain("          persist-credentials: false");
+  const script = changesStepScript("List changed files");
+  expect(script).toContain('if [ "$EVENT_NAME" = "pull_request" ]; then');
+  expect(script).toContain('  base="HEAD^1"');
+  expect(script).toContain('  git fetch --depth=1 origin "$BEFORE"');
+  expect(script).toContain('  base="$BEFORE"');
+  expect(script).toContain('git diff --name-only --no-renames "$base" HEAD > changed-files.txt');
+  expect(job).toContain("          BEFORE: ${{ github.event.before }}");
+  expect(script).not.toContain("${{");
 });
