@@ -104,7 +104,7 @@ export default {
     return app.fetch(forApp(request), env, ctx);
   },
 
-  // The hourly reset, as Upsun's cron ran it. A failure throws, so it shows in
+  // The hourly reset, as Upsun's cron ran it before LP6. A failure throws, so it shows in
   // the Worker's logs.
   async scheduled(controller, env, ctx) {
     if (refuses(env)) throw new Error(REFUSAL_LOG);

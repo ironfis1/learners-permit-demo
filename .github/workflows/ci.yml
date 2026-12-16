@@ -22,7 +22,7 @@ jobs:
     # slow Ubuntu package mirror during setup cannot cancel it.
     timeout-minutes: 6
 
-    # Postgres 16 to match the version deployed on Upsun (.upsun/config.yaml).
+    # Postgres 16 to match the live database on Neon (docs/decisions.md D-015).
     # The app's own initDb() creates the decisions_log table against this
     # service container on boot - same code path as production, so the test
     # schema can never drift from what the app actually creates.
