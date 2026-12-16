@@ -1,6 +1,6 @@
 # Learner's Permit - Live Decision Console
 
-The Learner's Permit demo, wrapped as a real Node/Express app so it can run outside a Claude.ai artifact context and eventually deploy to Upsun. Originally a standalone HTML artifact (`learners_permit_demo.html`); this repo is the multi-day build that turns it into a deployable, testable, publicly-shareable app.
+The Learner's Permit demo, wrapped as a real Node/Express app so it can run outside a Claude.ai artifact context and run as a public demo, now a Cloudflare Worker (`docs/decisions.md` D-015). Originally a standalone HTML artifact (`learners_permit_demo.html`); this repo is the multi-day build that turns it into a deployable, testable, publicly-shareable app.
 
 ## Run it
 
@@ -76,7 +76,7 @@ The suite runs on two runtimes (`tests/support/runtime.js`). By default every se
 
 ## Status
 
-This is a work-in-progress, multi-day build. Full spec: `Upsun_Trial_LearnersPermit_Plan_v3.md` and the per-day spec files (`Day1-Wrap-App.md` through `Day5-Polish-CostCheck-Outreach.md`) in the Drive LearnersPermit folder.
+This is a work-in-progress, multi-day build. Days 3 to 5 and LP1 to LP5 ran on Upsun, which was retired on 2026-12-16 after the move to Cloudflare (D-016); the lines below that name it are history. Full spec: `Upsun_Trial_LearnersPermit_Plan_v3.md` and the per-day spec files (`Day1-Wrap-App.md` through `Day5-Polish-CostCheck-Outreach.md`) in the Drive LearnersPermit folder.
 
 - **Day 1:** wrapped in Express, folder scaffolding for later days, local run parity with the original artifact.
 - **Day 2:** `/api/recommendation` route holds the Anthropic key server-side and builds the prompt from the server's own trusted scenario data (client sends only a scenario id). Silent session-cookie gate plus per-session/per-IP rate limiting protect the route without adding any friction for a real visitor - see `Day2-Server-Side-API-Controls.md` for the full reasoning. Spend cap on the Anthropic key itself is a manual step, tracked above, and is done.
