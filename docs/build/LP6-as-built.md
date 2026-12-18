@@ -245,7 +245,7 @@ Scott's Windows desktop, PowerShell, `DATABASE_URL` set in the shell to the CI d
 
 - **Certificate and L-R (5.2 item 2), 2026-12-11.** Namecheap had already put a certificate on `permit.reasinger.net` on its own and turned on an `http` to `https` redirect above the subdomain's folder. Two lines at the top of the subdomain's `.htaccess` let `/.well-known/acme-challenge/` through to the folder (a backup of the file was kept). `acme.sh` in Scott's cPanel account then got a Let's Encrypt certificate (Let's Encrypt followed the redirect to `https`) and installed it through cPanel's interface; `acme.sh`'s daily job renews it, first around 2027-02-08. Cost $0. **L-R: pass.** `https://permit.reasinger.net/` and `/api/state` each answered 301 to the same path on the `workers.dev` address.
 - **L7 (5.2 item 3), 2026-12-12: pass.** After PR 53 merged, Workers Builds deployed it with no manual step, and the live page's `og:url` read `https://learners-permit-demo.reasinger-ops.workers.dev/`. L-R repeated: `/` and `/api/state` on `https://permit.reasinger.net` each answered 301 to the same path on `workers.dev`.
-- **L8 (5.2 item 4):** due 2026-12-18, seven days after Gate 2; recorded when it runs.
+- **L8 (5.2 item 4), 2026-12-18: pass.** Seven days after Gate 2, Scott read the usage pages and reported: Cloudflare's Billable Usage page showed $0 usage cost for every product in the current billing period, no $1 budget alert email had been sent, and Neon showed $0 with usage he described as tiny (no compute-hours figure recorded). The only cost is the Workers Paid plan Scott already had. Goals criterion 8 is met.
 
 ## Revision 2, retiring Upsun (5.3, D-016)
 
@@ -254,3 +254,7 @@ Scott's Windows desktop, PowerShell, `DATABASE_URL` set in the shell to the CI d
 1. **D-016 step 3:** `upsun project:delete` removed the Upsun project with its database and variables. The old address answered 502 afterwards.
 2. **D-016 step 4:** Scott deleted Upsun's Anthropic key in the console. The Worker kept serving recommendations.
 3. **D-016 step 5, this pull request (written by chat on Scott's go):** removes `.upsun/` and `.environment`, the `.upsun/local/` line in `.gitignore`, and the Upsun text the Gate 3 as-built listed for this step (`.env.example`, the Postgres comment in `ci.yml`, the reset comment in `cloudflare/worker.mjs`, the README intro). The README's day-by-day history keeps its Upsun lines, now marked as history. `docs/decisions.md` gets the spec's section 6 updates: the Tier and exposure section for Cloudflare, Neon and Hyperdrive; D-004 (live limits in `wrangler.jsonc`); D-005 (the Worker's 503); D-006 (Workers Builds, `test` and `workerd` required); and D-016 marked done.
+
+## LP6 complete
+
+L8 passed on 2026-12-18, the last check in the spec. The demo runs on Cloudflare at $0 extra a month, and Upsun is retired.
