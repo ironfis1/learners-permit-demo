@@ -5,7 +5,7 @@
   "description": "The Learner's Permit - Live Decision Console, wrapped as a deployable app running as a Cloudflare Worker.",
   "main": "src/server.js",
   "engines": {
-    "node": ">=20 <21"
+    "node": ">=22.12"
   },
   "scripts": {
     "start": "node src/server.js",
